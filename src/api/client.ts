@@ -51,3 +51,17 @@ export async function apiUpload<T>(path: string, formData: FormData): Promise<T>
   }
   return res.json();
 }
+
+/** Fetch authenticated binary content, such as a persisted item photo. */
+export async function apiBlob(path: string): Promise<Blob> {
+  const hadToken = !!getToken();
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { ...authHeader() },
+  });
+  if (res.status === 401) handleUnauthorized(hadToken);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(err.error || `API error ${res.status}`);
+  }
+  return res.blob();
+}

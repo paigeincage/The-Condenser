@@ -27,7 +27,7 @@ async function getFeedbackExamples(userId: string) {
 function splitTextToItems(text: string): string[] {
   return text
     .split(/\n/)
-    .map((line) => line.replace(/^\d+[\.\)]\s*/, '').trim())
+    .map((line) => line.replace(/^\d+[.)]\s*/, '').trim())
     .filter((line) => line.length > 5);
 }
 

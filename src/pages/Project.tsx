@@ -7,7 +7,6 @@ import {
 import { getProject, updateProject } from '../api/projects';
 import { updateItem, deleteItem, createItemsBulk, saveTradeSteps } from '../api/items';
 import { listContacts } from '../api/contacts';
-import { uploadFiles, extractFile } from '../api/files';
 import { TopBar } from '../components/layout/TopBar';
 import { ThemeToggle } from '../components/layout/ThemeToggle';
 import { SendModal } from '../components/send/SendModal';
@@ -58,9 +57,7 @@ export function Project() {
   const [showSend, setShowSend] = useState(false);
   const [sendItems, setSendItems] = useState<PunchItem[] | null>(null);
   const [showVoice, setShowVoice] = useState(false);
-  const [cameraUploading, setCameraUploading] = useState(false);
   const [quickAdd, setQuickAdd] = useState('');
-  const cameraRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const load = () => {
@@ -71,7 +68,7 @@ export function Project() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(load, [id]);
+  useEffect(load, [id, addToast]);
 
   // ⌘K → focus search
   useEffect(() => {
@@ -147,7 +144,8 @@ export function Project() {
   const toggleSelect = (itemId: string) =>
     setSelected((prev) => {
       const n = new Set(prev);
-      n.has(itemId) ? n.delete(itemId) : n.add(itemId);
+      if (n.has(itemId)) n.delete(itemId);
+      else n.add(itemId);
       return n;
     });
   const clearSelected = () => setSelected(new Set());
@@ -230,43 +228,6 @@ export function Project() {
   const openSend = (items: PunchItem[] | null) => {
     setSendItems(items);
     setShowSend(true);
-  };
-
-  const handleCameraCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !id) {
-      e.target.value = '';
-      return;
-    }
-    setCameraUploading(true);
-    try {
-      const { files: uploaded } = await uploadFiles(id, [file]);
-      const uf = uploaded[0];
-      if (!uf) throw new Error('Upload returned no file');
-      const result = await extractFile(uf.id);
-      if (result.items.length === 0) {
-        addToast('No punch items detected in photo', 'info');
-      } else {
-        await createItemsBulk(
-          result.items.map((item) => ({
-            projectId: id,
-            text: item.text,
-            trade: item.trade,
-            priority: item.priority,
-            source: 'Photo',
-            sourceFileId: uf.id,
-            location: item.location || '',
-          }))
-        );
-        addToast(`Added ${result.items.length} items from photo`, 'success');
-        load();
-      }
-    } catch (err) {
-      addToast(`Photo extract failed: ${err}`, 'error');
-    } finally {
-      setCameraUploading(false);
-      e.target.value = '';
-    }
   };
 
   const handleQuickAdd = async () => {
@@ -611,6 +572,25 @@ export function Project() {
         </div>
       )}
 
+      {/* Unified camera + voice walk entry */}
+      <button
+        onClick={() => nav(`/project/${id}/walk`)}
+        className="app-card group mt-5 flex w-full items-center gap-4 !border-[var(--accent-glow)] !bg-[var(--accent-tint)] !p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lg"
+      >
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[var(--accent)] text-white shadow-lg shadow-[var(--accent-glow)]">
+          <Camera size={22} strokeWidth={2.4} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <strong className="font-display block text-base font-extrabold uppercase tracking-tight text-[var(--text)]">
+            Start camera walk
+          </strong>
+          <span className="mt-0.5 block text-xs leading-relaxed text-[var(--text-3)]">
+            Pair every photo with voice or text, let Claude sort it, then review and send.
+          </span>
+        </span>
+        <span className="font-mono text-lg font-bold text-[var(--accent)] transition-transform group-hover:translate-x-1">→</span>
+      </button>
+
       {/* Add files CTA */}
       <button
         onClick={() => nav(`/project/${id}/intake`)}
@@ -630,12 +610,11 @@ export function Project() {
             <Mic size={18} strokeWidth={2.5} />
           </button>
           <button
-            onClick={() => cameraRef.current?.click()}
-            disabled={cameraUploading}
-            aria-label="Take photo of notes"
-            className="w-12 h-12 shrink-0 rounded-xl bg-[var(--card-2)] border-2 border-[var(--border)] text-[var(--accent)] hover:border-[var(--accent-glow)] transition-colors flex items-center justify-center disabled:opacity-50"
+            onClick={() => nav(`/project/${id}/walk`)}
+            aria-label="Start camera walk"
+            className="w-12 h-12 shrink-0 rounded-xl bg-[var(--card-2)] border-2 border-[var(--border)] text-[var(--accent)] hover:border-[var(--accent-glow)] transition-colors flex items-center justify-center"
           >
-            {cameraUploading ? <Loader2 size={18} strokeWidth={2.5} className="animate-spin" /> : <Camera size={18} strokeWidth={2.5} />}
+            <Camera size={18} strokeWidth={2.5} />
           </button>
           <input
             value={quickAdd}
@@ -648,7 +627,6 @@ export function Project() {
             <Plus size={18} strokeWidth={2.5} />
           </button>
         </div>
-        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleCameraCapture} />
       </div>
 
       {showSend && (

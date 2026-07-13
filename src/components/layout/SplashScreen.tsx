@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Sparkles } from 'lucide-react';
 import { useProfile } from '../../hooks/useProfile';
@@ -31,6 +31,12 @@ export function SplashScreen({ onDismiss }: Props) {
   const [fading, setFading] = useState(false);
   const [now, setNow] = useState(() => new Date());
 
+  const handleDismiss = useCallback(() => {
+    if (fading) return;
+    setFading(true);
+    setTimeout(onDismiss, FADE_MS);
+  }, [fading, onDismiss]);
+
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
@@ -39,13 +45,7 @@ export function SplashScreen({ onDismiss }: Props) {
   useEffect(() => {
     const timer = setTimeout(() => handleDismiss(), AUTO_DISMISS_MS);
     return () => clearTimeout(timer);
-  }, []);
-
-  const handleDismiss = () => {
-    if (fading) return;
-    setFading(true);
-    setTimeout(onDismiss, FADE_MS);
-  };
+  }, [handleDismiss]);
 
   const dateStr = now.toLocaleDateString('en-US', {
     weekday: 'long',

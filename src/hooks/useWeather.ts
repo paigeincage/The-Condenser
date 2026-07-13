@@ -27,7 +27,9 @@ function readCache(key: string): WeatherSnapshot | null {
 function writeCache(key: string, snap: WeatherSnapshot) {
   try {
     localStorage.setItem(`${CACHE_KEY}_${key}`, JSON.stringify(snap));
-  } catch {}
+  } catch {
+    // Local storage may be unavailable in private/hardened browser modes.
+  }
 }
 
 function wmoToCondition(code: number): { label: string; icon: string } {
@@ -53,6 +55,8 @@ export function useWeather(lat: number, lon: number) {
   useEffect(() => {
     const cached = readCache(key);
     if (cached) {
+      // This synchronizes state when the selected community coordinates change.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSnap(cached);
       setLoading(false);
       return;

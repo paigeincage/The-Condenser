@@ -10,6 +10,8 @@ export interface AuthPayload {
 
 // Extend Express Request to include user
 declare global {
+  // Express's declaration-merging contract requires a namespace augmentation here.
+  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       user?: AuthPayload;

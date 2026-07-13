@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
+import { removeUploadedFile } from '../middleware/walk-photo-upload.js';
 
 export const projectsRouter = Router();
 
@@ -22,6 +23,7 @@ projectsRouter.get('/', async (req, res) => {
       if (item.status in statusCounts) statusCounts[item.status as keyof typeof statusCounts]++;
     }
     const { items: _items, ...rest } = p;
+    void _items;
     return { ...rest, statusCounts };
   });
 
@@ -34,7 +36,26 @@ projectsRouter.get('/:id', async (req, res) => {
   const project = await prisma.project.findFirst({
     where: { id: req.params.id, userId },
     include: {
-      items: { orderBy: [{ trade: 'asc' }, { createdAt: 'asc' }], include: { tradeSteps: true } },
+      items: {
+        orderBy: [{ trade: 'asc' }, { createdAt: 'asc' }],
+        include: {
+          tradeSteps: true,
+          photos: {
+            orderBy: { createdAt: 'asc' },
+            select: {
+              id: true,
+              punchItemId: true,
+              walkSessionId: true,
+              originalName: true,
+              mimeType: true,
+              sizeBytes: true,
+              captureSource: true,
+              confidence: true,
+              createdAt: true,
+            },
+          },
+        },
+      },
       files: { orderBy: { createdAt: 'desc' } },
     },
   });
@@ -42,7 +63,18 @@ projectsRouter.get('/:id', async (req, res) => {
     res.status(404).json({ error: 'Project not found' });
     return;
   }
-  res.json({ project });
+  res.json({
+    project: {
+      ...project,
+      items: project.items.map((item) => ({
+        ...item,
+        photos: item.photos.map((photo) => ({
+          ...photo,
+          contentUrl: `/api/items/${item.id}/photos/${photo.id}/content`,
+        })),
+      })),
+    },
+  });
 });
 
 // Create project (auto-assign to authenticated user)
@@ -98,8 +130,23 @@ projectsRouter.patch('/:id', async (req, res) => {
 // Delete project (verify ownership)
 projectsRouter.delete('/:id', async (req, res) => {
   const userId = req.user!.userId;
-  const existing = await prisma.project.findFirst({ where: { id: req.params.id, userId } });
+  const existing = await prisma.project.findFirst({
+    where: { id: req.params.id, userId },
+    select: {
+      id: true,
+      files: { select: { storagePath: true } },
+      items: { select: { photos: { select: { storagePath: true } } } },
+    },
+  });
   if (!existing) { res.status(404).json({ error: 'Project not found' }); return; }
-  await prisma.project.delete({ where: { id: req.params.id } });
+  await prisma.project.delete({ where: { id: existing.id } });
+  const paths = [
+    ...existing.files.map((file) => file.storagePath),
+    ...existing.items.flatMap((item) => item.photos.map((photo) => photo.storagePath)),
+  ];
+  const cleanup = await Promise.allSettled(paths.map((filePath) => removeUploadedFile(filePath)));
+  cleanup.forEach((result) => {
+    if (result.status === 'rejected') console.error('[projects] Failed to remove uploaded file', result.reason);
+  });
   res.json({ ok: true });
 });

@@ -9,7 +9,11 @@ const tabs = [
 
 export function BottomNav() {
   const { pathname } = useLocation();
-  if (pathname === '/login' || pathname === '/signup') return null;
+  if (
+    pathname === '/login' ||
+    pathname === '/signup' ||
+    /^\/project\/[^/]+\/walk$/.test(pathname)
+  ) return null;
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 border-t-2" style={{ background: 'var(--card)', borderColor: 'var(--border)' }}>
       <div className="max-w-[680px] lg:max-w-[880px] mx-auto flex justify-around">

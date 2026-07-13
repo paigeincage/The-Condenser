@@ -12,12 +12,41 @@ interface Props {
   onCommitted?: () => void;
 }
 
-// Minimal typing for Web Speech API (not in lib.dom by default)
-type SpeechRecognitionAny = any;
+interface SpeechResultLike {
+  isFinal: boolean;
+  0: { transcript: string };
+}
 
-function getRecognitionCtor(): SpeechRecognitionAny | null {
+interface SpeechResultListLike {
+  length: number;
+  [index: number]: SpeechResultLike;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: SpeechResultListLike;
+}
+
+interface SpeechRecognitionLike {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
+function getRecognitionCtor(): SpeechRecognitionConstructor | null {
   if (typeof window === 'undefined') return null;
-  return (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition || null;
+  const speechWindow = window as Window & {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition || null;
 }
 
 export function VoiceCapture({ projectId, onClose, onCommitted }: Props) {
@@ -29,13 +58,13 @@ export function VoiceCapture({ projectId, onClose, onCommitted }: Props) {
   const [reviewItems, setReviewItems] = useState<ReviewItem[]>([]);
   const [committing, setCommitting] = useState(false);
   const [step, setStep] = useState<'record' | 'review'>('record');
-  const recognitionRef = useRef<SpeechRecognitionAny>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
 
   const supported = !!getRecognitionCtor();
 
   useEffect(() => {
     return () => {
-      recognitionRef.current?.stop?.();
+      recognitionRef.current?.stop();
     };
   }, []);
 
@@ -50,11 +79,12 @@ export function VoiceCapture({ projectId, onClose, onCommitted }: Props) {
     rec.interimResults = true;
     rec.lang = 'en-US';
 
-    rec.onresult = (event: any) => {
+    rec.onresult = (event) => {
       let finalText = '';
       let interimText = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const r = event.results[i];
+        if (!r) continue;
         if (r.isFinal) finalText += r[0].transcript + ' ';
         else interimText += r[0].transcript;
       }
@@ -66,7 +96,7 @@ export function VoiceCapture({ projectId, onClose, onCommitted }: Props) {
       }
     };
 
-    rec.onerror = (e: any) => {
+    rec.onerror = (e) => {
       if (e.error !== 'no-speech' && e.error !== 'aborted') {
         addToast(`Voice error: ${e.error}`, 'error');
       }

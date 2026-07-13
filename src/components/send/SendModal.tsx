@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X, Mail, MessageCircle, Copy, Download, Share2 } from 'lucide-react';
 import { listContacts } from '../../api/contacts';
 import { sendEmail, sendText, copyToClipboard, downloadAsFile, nativeShare } from '../../services/communication';
@@ -35,36 +35,44 @@ function formatPunchList(items: PunchItem[], trade: string, address: string): st
 export function SendModal({ items, projectAddress, onClose }: SendModalProps) {
   const addToast = useUI((s) => s.addToast);
   const [contacts, setContacts] = useState<Contact[]>([]);
-  const [selectedTrade, setSelectedTrade] = useState<string>('');
-  const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
+  const trades = useMemo(
+    () => [...new Set(items.map((i) => i.trade || 'Uncategorized'))].sort(),
+    [items],
+  );
+  const [selectedTrade, setSelectedTrade] = useState<string>(() => trades[0] || '');
+  const [selectedContactId, setSelectedContactId] = useState('');
   const [manualMode, setManualMode] = useState(false);
   const [manualEmail, setManualEmail] = useState('');
   const [manualPhone, setManualPhone] = useState('');
-  const [preview, setPreview] = useState('');
-
-  const trades = [...new Set(items.map((i) => i.trade || 'Uncategorized'))].sort();
 
   useEffect(() => {
     listContacts().then((r) => setContacts(r.contacts)).catch(() => {});
   }, []);
 
   useEffect(() => {
-    if (trades.length > 0 && !selectedTrade) setSelectedTrade(trades[0]!);
-  }, [trades]);
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [onClose]);
 
-  useEffect(() => {
-    if (!selectedTrade || manualMode) return;
-    const match = contacts.find((c) => c.trade.toLowerCase() === selectedTrade.toLowerCase());
-    setSelectedContact(match || null);
-  }, [selectedTrade, contacts, manualMode]);
-
-  useEffect(() => {
-    if (!selectedTrade) return;
-    const tradeItems = items.filter((i) => (i.trade || 'Uncategorized') === selectedTrade);
-    setPreview(formatPunchList(tradeItems, selectedTrade, projectAddress));
-  }, [selectedTrade, items, projectAddress]);
-
-  const tradeItems = items.filter((i) => (i.trade || 'Uncategorized') === selectedTrade);
+  const tradeItems = useMemo(
+    () => items.filter((i) => (i.trade || 'Uncategorized') === selectedTrade),
+    [items, selectedTrade],
+  );
+  const selectedContact = useMemo(
+    () => manualMode || !selectedTrade
+      ? null
+      : contacts.find((contact) => contact.id === selectedContactId) ||
+        contacts.find((contact) => contact.trade.toLowerCase() === selectedTrade.toLowerCase()) ||
+        null,
+    [contacts, manualMode, selectedContactId, selectedTrade],
+  );
+  const preview = useMemo(
+    () => selectedTrade ? formatPunchList(tradeItems, selectedTrade, projectAddress) : '',
+    [projectAddress, selectedTrade, tradeItems],
+  );
   const subject = `Punch List — ${selectedTrade} — ${projectAddress}`;
 
   const recipientEmail = manualMode ? manualEmail.trim() : selectedContact?.email || '';
@@ -106,19 +114,22 @@ export function SendModal({ items, projectAddress, onClose }: SendModalProps) {
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="send-modal-title"
         className="bg-[var(--card)] border-2 border-[var(--border)] w-full sm:max-w-lg max-h-[90vh] rounded-t-2xl sm:rounded-2xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-5 pb-4 border-b border-[var(--border)] flex items-start justify-between">
           <div>
-            <h3 className="font-display text-lg font-extrabold uppercase tracking-tight text-[var(--text)]">
+            <h3 id="send-modal-title" className="font-display text-lg font-extrabold uppercase tracking-tight text-[var(--text)]">
               Send Punch List
             </h3>
             <p className="text-xs text-[var(--text-3)] mt-1 font-mono uppercase tracking-wider">
               {projectAddress}
             </p>
           </div>
-          <button onClick={onClose} className="text-[var(--text-3)] hover:text-[var(--text)] transition-colors">
+          <button onClick={onClose} aria-label="Close send dialog" className="text-[var(--text-3)] hover:text-[var(--text)] transition-colors">
             <X size={20} strokeWidth={2} />
           </button>
         </div>
@@ -135,7 +146,11 @@ export function SendModal({ items, projectAddress, onClose }: SendModalProps) {
                 return (
                   <button
                     key={trade}
-                    onClick={() => setSelectedTrade(trade)}
+                    onClick={() => {
+                      setSelectedTrade(trade);
+                      setSelectedContactId('');
+                      setManualMode(false);
+                    }}
                     className={`text-xs px-3 py-2 rounded-full font-bold uppercase tracking-wider border-2 transition-colors ${
                       active
                         ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
@@ -207,12 +222,11 @@ export function SendModal({ items, projectAddress, onClose }: SendModalProps) {
               onChange={(e) => {
                 if (e.target.value === '__manual__') {
                   setManualMode(true);
-                  setSelectedContact(null);
+                  setSelectedContactId('');
                   return;
                 }
                 setManualMode(false);
-                const c = contacts.find((c) => c.id === e.target.value);
-                setSelectedContact(c || null);
+                setSelectedContactId(e.target.value);
               }}
             >
               <option value="">Choose a different contact…</option>

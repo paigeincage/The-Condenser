@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
+import { removeUploadedFile } from '../middleware/walk-photo-upload.js';
 
 export const itemsRouter = Router();
 
@@ -151,12 +152,20 @@ itemsRouter.patch('/:id/schedule', async (req, res) => {
 // Delete item (must belong to one of the user's projects)
 itemsRouter.delete('/:id', async (req, res) => {
   const userId = req.user!.userId;
-  const deleted = await prisma.punchItem.deleteMany({
+  const item = await prisma.punchItem.findFirst({
     where: { id: req.params.id, project: { userId } },
+    select: { id: true, photos: { select: { storagePath: true } } },
   });
-  if (deleted.count === 0) {
+  if (!item) {
     res.status(404).json({ error: 'Item not found' });
     return;
   }
+  await prisma.punchItem.delete({ where: { id: item.id } });
+  const cleanup = await Promise.allSettled(
+    item.photos.map((photo) => removeUploadedFile(photo.storagePath)),
+  );
+  cleanup.forEach((result) => {
+    if (result.status === 'rejected') console.error('[items] Failed to remove photo file', result.reason);
+  });
   res.json({ ok: true });
 });

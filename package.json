@@ -1,5 +1,5 @@
 {
-  "name": "the-condenser",
+  "name": "condenser-unified",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -10,6 +10,7 @@
     "build:frontend": "tsc -b && vite build",
     "build:server": "cd server && node node_modules/prisma/build/index.js generate --schema=prisma/schema.prisma && node node_modules/typescript/bin/tsc --outDir dist",
     "start": "node server/dist/index.js",
+    "start:railway": "cd server && node node_modules/prisma/build/index.js migrate deploy --schema=prisma/schema.prisma && cd .. && node server/dist/index.js",
     "postinstall": "cd server && npm install",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -19,6 +19,7 @@ import { Contacts } from './pages/Contacts';
 import { Settings } from './pages/Settings';
 import { Dashboard } from './pages/Dashboard';
 import { Lots } from './pages/Lots';
+import { CameraWalk } from './pages/CameraWalk';
 import { ProfileSettings } from './pages/settings/ProfileSettings';
 import { CommunitiesSettings } from './pages/settings/CommunitiesSettings';
 import { TemplatesSettings } from './pages/settings/TemplatesSettings';
@@ -78,7 +79,9 @@ export default function App() {
     if (!showSplash) return;
     try {
       sessionStorage.setItem(SPLASH_SESSION_KEY, '1');
-    } catch {}
+    } catch {
+      // Session storage can be unavailable in hardened/private browser modes.
+    }
   }, [showSplash]);
 
   return (
@@ -96,6 +99,7 @@ export default function App() {
             <Route element={<AppShell />}>
             <Route path="/new" element={<NewProject />} />
             <Route path="/project/:id" element={<Project />} />
+            <Route path="/project/:id/walk" element={<CameraWalk />} />
             <Route path="/project/:id/intake" element={<Intake />} />
             <Route path="/contacts" element={<Navigate to="/settings/contacts" replace />} />
             <Route path="/settings" element={<Settings />} />

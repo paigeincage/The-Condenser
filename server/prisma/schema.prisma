@@ -18,16 +18,16 @@ model User {
   createdAt DateTime @default(now()) @map("created_at")
 
   projects  Project[]
-  contacts  Contact[]                 @relation("UserContacts")
-  templates Template[]                @relation("UserTemplates")
-  feedback  ClassificationFeedback[]  @relation("UserFeedback")
+  contacts  Contact[]                @relation("UserContacts")
+  templates Template[]               @relation("UserTemplates")
+  feedback  ClassificationFeedback[] @relation("UserFeedback")
 
   @@map("users")
 }
 
 model Project {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
   address     String
   community   String   @default("")
   lot         String   @default("")
@@ -40,9 +40,10 @@ model Project {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  user      User         @relation(fields: [userId], references: [id])
-  items     PunchItem[]
-  files     SourceFile[]
+  user  User          @relation(fields: [userId], references: [id])
+  items PunchItem[]
+  files SourceFile[]
+  walks WalkSession[]
 
   @@index([userId])
   @@map("projects")
@@ -65,14 +66,54 @@ model PunchItem {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  project    Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  sourceFile SourceFile?  @relation(fields: [sourceFileId], references: [id])
+  project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sourceFile SourceFile? @relation(fields: [sourceFileId], references: [id])
   tradeSteps TradeStep[]
+  photos     ItemPhoto[]
 
   @@index([projectId])
   @@index([projectId, trade])
   @@index([projectId, status])
   @@map("punch_items")
+}
+
+model WalkSession {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId       String    @map("project_id") @db.Uuid
+  source          String
+  dispatchEnabled Boolean   @default(false) @map("dispatch_enabled")
+  status          String    @default("active")
+  startedAt       DateTime  @default(now()) @map("started_at")
+  completedAt     DateTime? @map("completed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  project Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  photos  ItemPhoto[]
+
+  @@index([projectId, createdAt])
+  @@map("walk_sessions")
+}
+
+model ItemPhoto {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  punchItemId     String   @map("punch_item_id") @db.Uuid
+  walkSessionId   String?  @map("walk_session_id") @db.Uuid
+  clientCaptureId String?  @unique @map("client_capture_id") @db.Uuid
+  originalName    String   @map("original_name")
+  mimeType        String   @map("mime_type")
+  storagePath     String   @map("storage_path")
+  sizeBytes       Int      @map("size_bytes")
+  captureSource   String   @default("phone") @map("capture_source")
+  confidence      Float?
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  punchItem   PunchItem    @relation(fields: [punchItemId], references: [id], onDelete: Cascade)
+  walkSession WalkSession? @relation(fields: [walkSessionId], references: [id], onDelete: SetNull)
+
+  @@index([punchItemId, createdAt])
+  @@index([walkSessionId])
+  @@map("item_photos")
 }
 
 model Contact {
@@ -108,8 +149,8 @@ model SourceFile {
   extractedItemCount Int      @default(0) @map("extracted_item_count")
   createdAt          DateTime @default(now()) @map("created_at")
 
-  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  items     PunchItem[]
+  project Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  items   PunchItem[]
 
   @@index([projectId])
   @@map("source_files")
@@ -132,12 +173,12 @@ model Template {
 }
 
 model ClassificationFeedback {
-  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId        String   @map("user_id") @db.Uuid
-  originalText  String   @map("original_text") @db.Text
-  originalTrade String   @map("original_trade")
-  correctedTrade String  @map("corrected_trade")
-  createdAt     DateTime @default(now()) @map("created_at")
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  originalText   String   @map("original_text") @db.Text
+  originalTrade  String   @map("original_trade")
+  correctedTrade String   @map("corrected_trade")
+  createdAt      DateTime @default(now()) @map("created_at")
 
   user User @relation("UserFeedback", fields: [userId], references: [id])
 
@@ -155,7 +196,7 @@ model TradeStep {
   dueDate     String?  @map("due_date")
   createdAt   DateTime @default(now()) @map("created_at")
 
-  punchItem   PunchItem @relation(fields: [punchItemId], references: [id], onDelete: Cascade)
+  punchItem PunchItem @relation(fields: [punchItemId], references: [id], onDelete: Cascade)
 
   @@index([punchItemId])
   @@map("trade_steps")
