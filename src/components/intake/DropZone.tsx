@@ -1,13 +1,12 @@
 import { useState, useRef, useCallback } from 'react';
 import { Upload, X, FileText } from 'lucide-react';
 
-const ACCEPT = '.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.jpg,.jpeg,.png,.webp';
+const ACCEPT = '.pdf,.doc,.docx,.xlsx,.xlsm,.csv,.txt,.jpg,.jpeg,.png,.webp';
 const ACCEPT_TYPES = new Set([
   'application/pdf',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.ms-excel',
   'text/plain',
   'text/csv',
   'image/jpeg',
@@ -29,7 +28,7 @@ export function DropZone({ files, onFilesChange, disabled }: DropZoneProps) {
     (incoming: FileList | null) => {
       if (!incoming) return;
       const valid = Array.from(incoming).filter(
-        (f) => ACCEPT_TYPES.has(f.type) || f.name.match(/\.(pdf|docx?|xlsx?|csv|txt|jpe?g|png|webp)$/i)
+        (f) => ACCEPT_TYPES.has(f.type) || f.name.match(/\.(pdf|docx?|xlsx|xlsm|csv|txt|jpe?g|png|webp)$/i)
       );
       onFilesChange([...files, ...valid]);
     },

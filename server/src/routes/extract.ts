@@ -10,6 +10,7 @@ import { prisma } from '../lib/prisma.js';
 import { extractPdfText, type PdfContent } from '../services/pdf-text.js';
 import { extractFromPdf, extractFromImage, extractFromText } from '../services/vision-extract.js';
 import { classifyTextItems } from '../services/text-classify.js';
+import { readSpreadsheetRows } from '../services/spreadsheet.js';
 
 export const extractRouter = Router();
 
@@ -123,19 +124,14 @@ extractRouter.post('/:fileId', async (req, res) => {
 
     } else if (
       mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
-      mime === 'application/vnd.ms-excel'
+      /\.(xlsx|xlsm)$/i.test(file.originalName)
     ) {
-      // ── XLSX: Parse with xlsx → text classification ──
-      const XLSX = await import('xlsx');
-      const workbook = XLSX.default.readFile(file.storagePath);
+      // ── XLSX: Parse safely with ExcelJS → text classification ──
       const allText: string[] = [];
-      for (const sheetName of workbook.SheetNames) {
-        const sheet = workbook.Sheets[sheetName];
-        const rows = XLSX.default.utils.sheet_to_json<Record<string, unknown>>(sheet, { header: 1 });
-        for (const row of rows) {
-          const line = Object.values(row).filter(Boolean).join(' ').trim();
-          if (line.length > 5) allText.push(line);
-        }
+      const rows = await readSpreadsheetRows(file.storagePath);
+      for (const row of rows) {
+        const line = row.filter(Boolean).join(' ').trim();
+        if (line.length > 5) allText.push(line);
       }
       const classified = await classifyTextItems(allText, feedback);
       items = classified.map((c) => ({

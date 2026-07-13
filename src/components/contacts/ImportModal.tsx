@@ -155,7 +155,7 @@ export function ImportModal({ onClose, onImported }: ImportModalProps) {
               <input
                 ref={fileRef}
                 type="file"
-                accept=".pdf,.vcf,.csv,.tsv,.txt,.xlsx,.xlsm,.xls,.ods,.numbers"
+                accept=".pdf,.vcf,.csv,.tsv,.txt,.xlsx,.xlsm"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0];

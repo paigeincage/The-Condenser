@@ -4,7 +4,7 @@ import { upload } from '../middleware/upload.js';
 import { extractPdfText } from '../services/pdf-text.js';
 import { anthropic } from '../lib/anthropic.js';
 import fs from 'fs';
-import * as XLSX from 'xlsx';
+import { readSpreadsheetRows } from '../services/spreadsheet.js';
 
 export const contactImportRouter = Router();
 
@@ -54,18 +54,15 @@ function parseVcf(content: string): RawContact[] {
   return contacts;
 }
 
-/** Parse an Excel or CSV file into contacts */
-function parseSpreadsheet(filePath: string): RawContact[] {
-  const workbook = XLSX.readFile(filePath);
-  const sheet = workbook.Sheets[workbook.SheetNames[0]!]!;
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
-
-  if (rows.length === 0) return [];
+/** Parse a safe .xlsx/.xlsm or CSV/TSV file into contacts. */
+async function parseSpreadsheet(filePath: string): Promise<RawContact[]> {
+  const rows = await readSpreadsheetRows(filePath, true);
+  if (rows.length < 2) return [];
 
   // Auto-detect column mapping (case-insensitive, flexible names)
-  const headers = Object.keys(rows[0]!);
+  const headers = rows[0]!;
   const find = (patterns: string[]) =>
-    headers.find((h) => patterns.some((p) => h.toLowerCase().includes(p))) || '';
+    headers.findIndex((header) => patterns.some((pattern) => header.toLowerCase().includes(pattern)));
 
   const nameCol = find(['name', 'full name', 'contact']);
   const firstCol = find(['first']);
@@ -75,18 +72,19 @@ function parseSpreadsheet(filePath: string): RawContact[] {
   const companyCol = find(['company', 'org', 'business']);
   const tradeCol = find(['trade', 'category', 'type', 'specialty']);
 
-  return rows.map((row) => {
-    const first = String(row[firstCol] || '').trim();
-    const last = String(row[lastCol] || '').trim();
-    const fullName = nameCol ? String(row[nameCol] || '').trim() : '';
+  const read = (row: string[], index: number) => index >= 0 ? row[index] || '' : '';
+  return rows.slice(1).map((row) => {
+    const first = read(row, firstCol).trim();
+    const last = read(row, lastCol).trim();
+    const fullName = read(row, nameCol).trim();
     const name = fullName || [first, last].filter(Boolean).join(' ');
 
     return {
       name,
-      email: String(row[emailCol] || '').trim(),
-      phone: normalizePhone(String(row[phoneCol] || '')),
-      company: String(row[companyCol] || '').trim(),
-      trade: String(row[tradeCol] || '').trim(),
+      email: read(row, emailCol).trim(),
+      phone: normalizePhone(read(row, phoneCol)),
+      company: read(row, companyCol).trim(),
+      trade: read(row, tradeCol).trim(),
     };
   }).filter((c) => c.name);
 }
@@ -146,12 +144,12 @@ contactImportRouter.post('/', upload.single('file'), async (req, res) => {
     if (ext.endsWith('.vcf')) {
       const content = fs.readFileSync(file.path, 'utf-8');
       parsed = parseVcf(content);
-    } else if (/\.(csv|tsv|txt|xlsx|xlsm|xls|ods|numbers)$/.test(ext)) {
-      parsed = parseSpreadsheet(file.path);
+    } else if (/\.(csv|tsv|txt|xlsx|xlsm)$/.test(ext)) {
+      parsed = await parseSpreadsheet(file.path);
     } else if (ext.endsWith('.pdf')) {
       parsed = await parsePdfContacts(file.path);
     } else {
-      res.status(400).json({ error: 'Unsupported file type. Use PDF, Excel (.xlsx/.xls), CSV, or a phone contacts file (.vcf).' });
+      res.status(400).json({ error: 'Unsupported file type. Use PDF, Excel (.xlsx/.xlsm), CSV/TSV, or a phone contacts file (.vcf).' });
       return;
     }
 
