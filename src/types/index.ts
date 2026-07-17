@@ -16,6 +16,12 @@ export interface Project {
   files?: SourceFile[];
   _count?: { items: number; files: number };
   statusCounts?: { pending: number; wip: number; done: number };
+  playbook?: {
+    id: string;
+    templateKey: string;
+    scheduleMode: 'weekdays' | 'calendar';
+    startDate: string;
+  } | null;
 }
 
 export const BUILD_STAGES = [

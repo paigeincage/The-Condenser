@@ -9,7 +9,7 @@ Condenser Unified combines the production Condenser punch-list platform with the
 - Browser voice transcription followed by Claude classification and review
 - Guided phone-camera walks that pair each photo with a spoken or typed issue
 - Persistent walk sessions and item photos
-- Reusable project playbooks, beginning with a neutral 89-day home-build schedule
+- A top-level Playbooks library, beginning with a neutral 89-day home-build schedule
 - Option-aware task planning with Today, Next, Blocked, inspection, and milestone views
 - Photo, note, and voice-dictated evidence attached to scheduled work
 - Clearly labeled Meta-glasses simulation behind a capture-source boundary

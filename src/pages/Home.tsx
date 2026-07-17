@@ -100,7 +100,7 @@ export function Home() {
       {/* FILES */}
       <SectionLabel>Files</SectionLabel>
       <div
-        className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3 animate-fade-up"
+        className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 lg:gap-3 animate-fade-up"
         style={{ animationDelay: '0.2s' }}
       >
         <FolderTile
@@ -114,6 +114,12 @@ export function Home() {
           name="Spec Homes"
           desc="Model + inventory homes"
           onClick={() => setModal('spec')}
+        />
+        <FolderTile
+          count={1}
+          name="Playbooks"
+          desc="Guided plans · 89-day home build"
+          onClick={() => nav('/playbooks')}
         />
         <FolderTile
           count={loading ? '…' : totalDocs}

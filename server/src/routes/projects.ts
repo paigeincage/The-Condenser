@@ -13,6 +13,14 @@ projectsRouter.get('/', async (req, res) => {
     include: {
       _count: { select: { items: true, files: true } },
       items: { select: { status: true } },
+      playbook: {
+        select: {
+          id: true,
+          templateKey: true,
+          scheduleMode: true,
+          startDate: true,
+        },
+      },
     },
   });
 
