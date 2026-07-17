@@ -20,6 +20,7 @@ import { Settings } from './pages/Settings';
 import { Dashboard } from './pages/Dashboard';
 import { Lots } from './pages/Lots';
 import { CameraWalk } from './pages/CameraWalk';
+import { ProjectPlaybook } from './pages/ProjectPlaybook';
 import { ProfileSettings } from './pages/settings/ProfileSettings';
 import { CommunitiesSettings } from './pages/settings/CommunitiesSettings';
 import { TemplatesSettings } from './pages/settings/TemplatesSettings';
@@ -115,6 +116,7 @@ export default function App() {
             </Route>
             <Route element={<AppShellWide />}>
               <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/project/:id/playbook" element={<ProjectPlaybook />} />
             </Route>
           </Route>
         </Routes>

@@ -44,9 +44,76 @@ model Project {
   items PunchItem[]
   files SourceFile[]
   walks WalkSession[]
+  playbook ProjectPlaybook?
 
   @@index([userId])
   @@map("projects")
+}
+
+model ProjectPlaybook {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId       String   @unique @map("project_id") @db.Uuid
+  templateKey     String   @map("template_key")
+  templateVersion Int      @map("template_version")
+  scheduleMode    String   @map("schedule_mode")
+  startDate       DateTime @map("start_date") @db.Date
+  targetDate      DateTime @map("target_date") @db.Date
+  options         Json     @default("{}")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  project Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   ProjectPlaybookTask[]
+
+  @@map("project_playbooks")
+}
+
+model ProjectPlaybookTask {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  playbookId       String    @map("playbook_id") @db.Uuid
+  templateTaskKey  String    @map("template_task_key")
+  day              Int
+  plannedDate      DateTime  @map("planned_date") @db.Date
+  phaseKey         String    @map("phase_key")
+  phaseName        String    @map("phase_name")
+  title            String
+  description      String    @db.Text
+  trade            String
+  taskType         String    @map("task_type")
+  status           String    @default("pending")
+  critical         Boolean   @default(false)
+  requiresEvidence Boolean   @default(false) @map("requires_evidence")
+  prerequisites    String[]  @default([])
+  notes            String    @default("") @db.Text
+  completedAt      DateTime? @map("completed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  playbook ProjectPlaybook       @relation(fields: [playbookId], references: [id], onDelete: Cascade)
+  evidence PlaybookTaskEvidence[]
+
+  @@unique([playbookId, templateTaskKey])
+  @@index([playbookId, day])
+  @@index([playbookId, plannedDate])
+  @@index([playbookId, status])
+  @@map("project_playbook_tasks")
+}
+
+model PlaybookTaskEvidence {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId       String   @map("task_id") @db.Uuid
+  source       String   @default("manual")
+  note         String?  @db.Text
+  originalName String?  @map("original_name")
+  mimeType     String?  @map("mime_type")
+  storagePath  String?  @map("storage_path")
+  sizeBytes    Int?     @map("size_bytes")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  task ProjectPlaybookTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+  @@map("playbook_task_evidence")
 }
 
 model PunchItem {

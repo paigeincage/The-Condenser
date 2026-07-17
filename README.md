@@ -9,6 +9,9 @@ Condenser Unified combines the production Condenser punch-list platform with the
 - Browser voice transcription followed by Claude classification and review
 - Guided phone-camera walks that pair each photo with a spoken or typed issue
 - Persistent walk sessions and item photos
+- Reusable project playbooks, beginning with a neutral 89-day home-build schedule
+- Option-aware task planning with Today, Next, Blocked, inspection, and milestone views
+- Photo, note, and voice-dictated evidence attached to scheduled work
 - Clearly labeled Meta-glasses simulation behind a capture-source boundary
 - Trade sorting, scheduling, and user-mediated email/SMS compose flows
 - Installable responsive PWA
@@ -19,6 +22,7 @@ Condenser Unified combines the production Condenser punch-list platform with the
 - Voice uses the browser Speech Recognition API and sends only the transcript to the Condenser extraction endpoint.
 - The Meta path is a simulation until a supported Meta device SDK, application credentials, and device-link flow are supplied.
 - Email and texting open the user's configured mail/SMS application. Automated provider delivery is not enabled without provider credentials and consent/audit requirements.
+- The home-build playbook is a planning aid, not a substitute for approved plans, local codes, permit requirements, inspections, licensed professionals, or site-specific safety decisions.
 
 ## Local development
 

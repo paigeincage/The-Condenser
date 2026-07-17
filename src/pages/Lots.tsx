@@ -87,7 +87,7 @@ export function Lots() {
             onClick={() => setShowPaste(true)}
             className="bg-mar text-white text-sm font-semibold px-3 py-1.5 rounded-lg hover:bg-mar-light transition-colors"
           >
-            Import from PCP
+            Import schedule
           </button>
         }
       />
@@ -124,7 +124,7 @@ export function Lots() {
       {/* Lots list */}
       {filtered.length === 0 ? (
         <div className="text-center py-12 text-g400 text-sm">
-          {allLots.length === 0 ? 'No lots loaded. Use "Import from PCP" to paste lot data.' : 'No lots match your search.'}
+          {allLots.length === 0 ? 'No lots loaded. Use "Import schedule" to paste lot data.' : 'No lots match your search.'}
         </div>
       ) : (
         <div className="space-y-2">
@@ -154,14 +154,14 @@ export function Lots() {
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center" onClick={() => setShowPaste(false)}>
           <div className="bg-[var(--card-2)] w-full sm:max-w-lg max-h-[90vh] rounded-t-2xl sm:rounded-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="p-5 pb-3 border-b border-g100">
-              <h3 className="text-lg font-bold text-cblack">Import Lots from PCP</h3>
-              <p className="text-sm text-g400 mt-0.5">Copy your lot table from PCP portal and paste below</p>
+              <h3 className="text-lg font-bold text-cblack">Import lot schedule</h3>
+              <p className="text-sm text-g400 mt-0.5">Copy a tab-separated lot schedule and paste it below</p>
             </div>
             <div className="flex-1 overflow-y-auto p-5">
               <textarea
                 className="w-full border-[1.5px] border-g200 rounded-lg p-3 text-sm font-mono focus:outline-none focus:border-mar resize-none"
                 rows={12}
-                placeholder="Paste tab-separated data from PCP here...&#10;&#10;Columns should include: Lot, Address, Plan, SCAR Stage, Current Task, Days, VFD Date, etc."
+                placeholder="Paste tab-separated schedule data here...&#10;&#10;Columns can include: Lot, Address, Plan, Schedule Stage, Current Task, Days, Target Finish, and similar fields."
                 value={pasteData}
                 onChange={(e) => setPasteData(e.target.value)}
                 autoFocus

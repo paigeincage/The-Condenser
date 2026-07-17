@@ -12,7 +12,7 @@ async function main() {
       email: 'paige@condenser.app',
       password: 'temp',
       name: 'Paige Beltran',
-      company: 'Pulte Homes',
+      company: 'Condenser Demo Builder',
     },
   });
   console.log('Seeded user:', user.id, user.name);

@@ -2,6 +2,20 @@ import { getToken, clearStoredAuth } from '../stores/auth';
 
 const BASE = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '' : 'http://localhost:3001');
 
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export function isApiError(error: unknown): error is ApiError {
+  return error instanceof ApiError;
+}
+
 function authHeader(): Record<string, string> {
   const token = getToken();
   return token ? { Authorization: `Bearer ${token}` } : {};
@@ -32,7 +46,7 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   if (res.status === 401) handleUnauthorized(hadToken);
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(err.error || `API error ${res.status}`);
+    throw new ApiError(err.error || `API error ${res.status}`, res.status);
   }
   return res.json();
 }
@@ -47,7 +61,7 @@ export async function apiUpload<T>(path: string, formData: FormData): Promise<T>
   if (res.status === 401) handleUnauthorized(hadToken);
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(err.error || `Upload error ${res.status}`);
+    throw new ApiError(err.error || `Upload error ${res.status}`, res.status);
   }
   return res.json();
 }
@@ -61,7 +75,7 @@ export async function apiBlob(path: string): Promise<Blob> {
   if (res.status === 401) handleUnauthorized(hadToken);
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(err.error || `API error ${res.status}`);
+    throw new ApiError(err.error || `API error ${res.status}`, res.status);
   }
   return res.blob();
 }

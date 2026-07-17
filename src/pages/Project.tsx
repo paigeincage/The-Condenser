@@ -1,8 +1,9 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  ChevronDown, ChevronUp, Send, Plus, X, AlertCircle, FileText, Check, Mic, Camera,
+  ChevronDown, ChevronUp, ChevronRight, Send, Plus, X, AlertCircle, FileText, Check, Mic, Camera,
   Loader2, Search, MapPin, Zap, Pencil, Copy, Trash2, SlidersHorizontal, Settings, ListPlus,
+  ClipboardList,
 } from 'lucide-react';
 import { getProject, updateProject } from '../api/projects';
 import { updateItem, deleteItem, createItemsBulk, saveTradeSteps } from '../api/items';
@@ -342,6 +343,26 @@ export function Project() {
           />
         </label>
       </div>
+
+      {/* Project build plan */}
+      <button
+        type="button"
+        onClick={() => nav(`/project/${id}/playbook`)}
+        className="app-card group mb-5 flex w-full items-center gap-4 !border-[var(--accent-tint-2)] !bg-[var(--accent-tint)] !p-4 text-left"
+      >
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[var(--accent)] text-white shadow-lg shadow-[var(--accent-glow)]">
+          <ClipboardList size={23} strokeWidth={2.3} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <strong className="font-display block text-base font-extrabold uppercase tracking-tight text-[var(--text)]">
+            Build plan
+          </strong>
+          <span className="mt-0.5 block text-xs leading-relaxed text-[var(--text-3)]">
+            Apply the 89-day home-build playbook, follow dependencies, and document field evidence.
+          </span>
+        </span>
+        <ChevronRight size={19} className="shrink-0 text-[var(--accent)] transition-transform group-hover:translate-x-1" />
+      </button>
 
       {/* Search */}
       <div className="flex items-center gap-2 mb-3 px-3.5 py-2.5 rounded-xl bg-[var(--card)] border-2 border-[var(--border)] focus-within:border-[var(--accent-glow)] transition-colors">

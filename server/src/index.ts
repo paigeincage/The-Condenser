@@ -17,6 +17,7 @@ import { feedbackRouter } from './routes/feedback.js';
 import { contactImportRouter } from './routes/contact-import.js';
 import { voiceRouter } from './routes/voice.js';
 import { itemPhotosRouter, walksRouter } from './routes/walks.js';
+import { playbooksRouter } from './routes/playbooks.js';
 import { requireAuth } from './middleware/auth.js';
 
 const app = express();
@@ -37,6 +38,7 @@ app.use('/api/dashboard', requireAuth, dashboardRouter);
 app.use('/api/items', requireAuth, itemsRouter);
 app.use('/api/items', requireAuth, itemPhotosRouter);
 app.use('/api/walks', requireAuth, walksRouter);
+app.use('/api/playbooks', requireAuth, playbooksRouter);
 app.use('/api/contacts', requireAuth, contactsRouter);
 app.use('/api/extract', requireAuth, extractRouter);
 app.use('/api/feedback', requireAuth, feedbackRouter);

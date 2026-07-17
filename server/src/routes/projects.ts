@@ -136,6 +136,13 @@ projectsRouter.delete('/:id', async (req, res) => {
       id: true,
       files: { select: { storagePath: true } },
       items: { select: { photos: { select: { storagePath: true } } } },
+      playbook: {
+        select: {
+          tasks: {
+            select: { evidence: { select: { storagePath: true } } },
+          },
+        },
+      },
     },
   });
   if (!existing) { res.status(404).json({ error: 'Project not found' }); return; }
@@ -143,6 +150,9 @@ projectsRouter.delete('/:id', async (req, res) => {
   const paths = [
     ...existing.files.map((file) => file.storagePath),
     ...existing.items.flatMap((item) => item.photos.map((photo) => photo.storagePath)),
+    ...(existing.playbook?.tasks.flatMap((task) =>
+      task.evidence.flatMap((evidence) => evidence.storagePath ? [evidence.storagePath] : [])
+    ) ?? []),
   ];
   const cleanup = await Promise.allSettled(paths.map((filePath) => removeUploadedFile(filePath)));
   cleanup.forEach((result) => {
