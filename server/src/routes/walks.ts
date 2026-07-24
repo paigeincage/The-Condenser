@@ -463,7 +463,7 @@ itemPhotosRouter.get('/:itemId/photos/:photoId/content', async (req, res) => {
 
   res.setHeader('Content-Type', photo.mimeType);
   res.setHeader('Content-Length', photo.sizeBytes.toString());
-  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.setHeader('Cache-Control', 'private, no-store');
   res.sendFile(path.resolve(photo.storagePath), (error) => {
     if (!error) return;
     console.error('[walks] Failed to stream photo', error);

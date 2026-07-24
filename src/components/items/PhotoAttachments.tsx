@@ -8,6 +8,7 @@ import {
   uploadItemPhoto,
   type PersistedItemPhoto,
 } from '../../api/item-photos';
+import { isOfflineError } from '../../api/client';
 import { useUI } from '../../stores/ui';
 
 interface Props {
@@ -109,7 +110,8 @@ export function PhotoAttachments({ itemId, projectId, compact = false }: Props) 
         }
         try {
           await uploadItemPhoto(itemId, file, file.name || `item-${itemId}.jpg`);
-        } catch {
+        } catch (error) {
+          if (!isOfflineError(error)) throw error;
           await addItemPhoto(itemId, projectId, file);
           deviceOnly += 1;
         }

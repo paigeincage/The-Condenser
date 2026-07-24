@@ -25,6 +25,10 @@ const PORT = parseInt(process.env.PORT || '3001');
 
 app.use(cors({ origin: process.env.CORS_ORIGIN || '*', credentials: true }));
 app.use(express.json({ limit: '50mb' }));
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 
 // Public routes
 app.use('/api/health', healthRouter);

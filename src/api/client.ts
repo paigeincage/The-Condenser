@@ -1,4 +1,9 @@
-import { getToken, clearStoredAuth } from '../stores/auth';
+import {
+  clearStoredAuth,
+  getSessionSnapshot,
+  isCurrentSession,
+  type AuthSessionSnapshot,
+} from '../stores/auth';
 
 const BASE = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '' : 'http://localhost:3001');
 
@@ -12,70 +17,126 @@ export class ApiError extends Error {
   }
 }
 
+export class SessionChangedError extends Error {
+  constructor() {
+    super('The signed-in account changed while the request was running');
+    this.name = 'SessionChangedError';
+  }
+}
+
+export class NetworkError extends Error {
+  readonly cause: unknown;
+
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : 'Network request failed');
+    this.name = 'NetworkError';
+    this.cause = cause;
+  }
+}
+
 export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
-function authHeader(): Record<string, string> {
-  const token = getToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+export function isOfflineError(error: unknown): boolean {
+  return error instanceof NetworkError;
 }
 
-/**
- * A 401 with a token present means the session expired or the token is invalid:
- * clear it and send the user to /login. A 401 with no token (e.g. a failed login
- * attempt) is just an error for the caller to display.
- */
-function handleUnauthorized(hadToken: boolean): void {
-  if (hadToken && !window.location.pathname.startsWith('/login')) {
-    clearStoredAuth();
-    window.location.assign('/login');
+function authHeader(session: AuthSessionSnapshot | null): Record<string, string> {
+  return session ? { Authorization: `Bearer ${session.token}` } : {};
+}
+
+async function handleUnauthorized(session: AuthSessionSnapshot | null): Promise<void> {
+  if (session && isCurrentSession(session)) {
+    await clearStoredAuth(session.epoch);
+    if (!window.location.pathname.startsWith('/login')) {
+      window.location.assign('/login');
+    }
+  }
+}
+
+function assertSessionStillCurrent(session: AuthSessionSnapshot | null): void {
+  if (session && !isCurrentSession(session)) throw new SessionChangedError();
+}
+
+async function fetchForSession(
+  url: string,
+  init: RequestInit,
+  session: AuthSessionSnapshot | null,
+): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    assertSessionStillCurrent(session);
+    if (
+      typeof DOMException !== 'undefined'
+      && error instanceof DOMException
+      && error.name === 'AbortError'
+    ) {
+      throw error;
+    }
+    throw new NetworkError(error);
   }
 }
 
 export async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const hadToken = !!getToken();
-  const res = await fetch(`${BASE}${path}`, {
+  const session = getSessionSnapshot();
+  const res = await fetchForSession(`${BASE}${path}`, {
     ...options,
+    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
-      ...authHeader(),
+      ...authHeader(session),
       ...options?.headers,
     },
-  });
-  if (res.status === 401) handleUnauthorized(hadToken);
+  }, session);
+  if (res.status === 401) await handleUnauthorized(session);
+  assertSessionStillCurrent(session);
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
+    assertSessionStillCurrent(session);
     throw new ApiError(err.error || `API error ${res.status}`, res.status);
   }
-  return res.json();
+  const data = await res.json() as T;
+  assertSessionStillCurrent(session);
+  return data;
 }
 
 export async function apiUpload<T>(path: string, formData: FormData): Promise<T> {
-  const hadToken = !!getToken();
-  const res = await fetch(`${BASE}${path}`, {
+  const session = getSessionSnapshot();
+  const res = await fetchForSession(`${BASE}${path}`, {
     method: 'POST',
-    headers: { ...authHeader() },
+    cache: 'no-store',
+    headers: { ...authHeader(session) },
     body: formData,
-  });
-  if (res.status === 401) handleUnauthorized(hadToken);
+  }, session);
+  if (res.status === 401) await handleUnauthorized(session);
+  assertSessionStillCurrent(session);
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
+    assertSessionStillCurrent(session);
     throw new ApiError(err.error || `Upload error ${res.status}`, res.status);
   }
-  return res.json();
+  const data = await res.json() as T;
+  assertSessionStillCurrent(session);
+  return data;
 }
 
 /** Fetch authenticated binary content, such as a persisted item photo. */
 export async function apiBlob(path: string): Promise<Blob> {
-  const hadToken = !!getToken();
-  const res = await fetch(`${BASE}${path}`, {
-    headers: { ...authHeader() },
-  });
-  if (res.status === 401) handleUnauthorized(hadToken);
+  const session = getSessionSnapshot();
+  const res = await fetchForSession(`${BASE}${path}`, {
+    headers: { ...authHeader(session) },
+    cache: 'no-store',
+  }, session);
+  if (res.status === 401) await handleUnauthorized(session);
+  assertSessionStillCurrent(session);
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
+    assertSessionStillCurrent(session);
     throw new ApiError(err.error || `API error ${res.status}`, res.status);
   }
-  return res.blob();
+  const blob = await res.blob();
+  assertSessionStillCurrent(session);
+  return blob;
 }

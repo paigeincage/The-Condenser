@@ -24,6 +24,13 @@ Condenser Unified combines the production Condenser punch-list platform with the
 - Email and texting open the user's configured mail/SMS application. Automated provider delivery is not enabled without provider credentials and consent/audit requirements.
 - The home-build playbook is a planning aid, not a substitute for approved plans, local codes, permit requirements, inspections, licensed professionals, or site-specific safety decisions.
 
+## Local data privacy
+
+- Offline data is stored in a separate physical IndexedDB database for each authenticated user.
+- Logging out or changing accounts detaches and deletes the prior account's local database before the next account becomes active.
+- Offline project/contact fallbacks are used only for genuine network failures, never for authenticated HTTP errors.
+- On the first run after this privacy upgrade, only legacy projects, items, contacts, and local item photos with provable server ownership are copied. Ambiguous data from the former shared browser database is removed instead of being assigned to whichever user logs in next.
+
 ## Local development
 
 ```bash

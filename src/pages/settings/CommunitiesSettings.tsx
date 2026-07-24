@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { TopBar } from '../../components/layout/TopBar';
-import { db, type Community, type CommunityHome } from '../../db';
+import { type Community, type CommunityHome } from '../../db';
 import { Section } from '../../components/settings/SettingsField';
 import { useUI } from '../../stores/ui';
+import { useAuth } from '../../stores/auth';
+import { useLocalDataDb } from '../../hooks/useLocalDataDb';
 
 const STAGES: CommunityHome['stage'][] = [
   'Pre-construction',
@@ -17,13 +19,24 @@ const STAGES: CommunityHome['stage'][] = [
 ];
 
 export function CommunitiesSettings() {
-  const communities = useLiveQuery(() => db.communities.toArray()) ?? [];
-  const homes = useLiveQuery(() => db.communityHomes.toArray()) ?? [];
+  const userId = useAuth((state) => state.user?.id ?? null);
+  const localDb = useLocalDataDb();
+  const localResult = useLiveQuery(
+    async () => ({
+      userId,
+      communities: localDb ? await localDb.communities.toArray() : [],
+      homes: localDb ? await localDb.communityHomes.toArray() : [],
+    }),
+    [localDb, userId],
+  );
+  const communities = localResult?.userId === userId ? localResult.communities : [];
+  const homes = localResult?.userId === userId ? localResult.homes : [];
   const addToast = useUI((s) => s.addToast);
 
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const addCommunity = async () => {
+    if (!localDb) return;
     const name = prompt('Community name (e.g. Madelines Meadow)');
     if (!name) return;
     const latStr = prompt('Latitude (for weather) — e.g. 30.6327');
@@ -42,26 +55,29 @@ export function CommunitiesSettings() {
       isDefault: communities.length === 0,
       createdAt: new Date().toISOString(),
     };
-    await db.communities.put(c);
+    await localDb.communities.put(c);
     addToast(`${c.name} added`, 'success');
   };
 
   const removeCommunity = async (id: string) => {
+    if (!localDb) return;
     if (!confirm('Remove this community and all its homes?')) return;
-    await db.communities.delete(id);
-    await db.communityHomes.where('communityId').equals(id).delete();
+    await localDb.communities.delete(id);
+    await localDb.communityHomes.where('communityId').equals(id).delete();
   };
 
   const setDefault = async (id: string) => {
-    await db.transaction('rw', db.communities, async () => {
+    if (!localDb) return;
+    await localDb.transaction('rw', localDb.communities, async () => {
       await Promise.all(
-        communities.map((c) => db.communities.put({ ...c, isDefault: c.id === id }))
+        communities.map((c) => localDb.communities.put({ ...c, isDefault: c.id === id }))
       );
     });
     addToast('Default community updated', 'success');
   };
 
   const addHome = async (communityId: string) => {
+    if (!localDb) return;
     const address = prompt('Address or lot number');
     if (!address) return;
     const h: CommunityHome = {
@@ -71,16 +87,18 @@ export function CommunitiesSettings() {
       stage: 'Pre-construction',
       createdAt: new Date().toISOString(),
     };
-    await db.communityHomes.put(h);
+    await localDb.communityHomes.put(h);
   };
 
   const updateHome = async (home: CommunityHome, patch: Partial<CommunityHome>) => {
-    await db.communityHomes.put({ ...home, ...patch });
+    if (!localDb) return;
+    await localDb.communityHomes.put({ ...home, ...patch });
   };
 
   const removeHome = async (id: string) => {
+    if (!localDb) return;
     if (!confirm('Remove this home?')) return;
-    await db.communityHomes.delete(id);
+    await localDb.communityHomes.delete(id);
   };
 
   return (

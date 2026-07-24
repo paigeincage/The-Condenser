@@ -26,7 +26,7 @@ export function Login() {
     setLoading(true);
     try {
       const { token, user } = await login(email.trim(), password);
-      setAuth(token, user);
+      await setAuth(token, user);
       nav(from, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');

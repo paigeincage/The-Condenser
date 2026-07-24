@@ -1,5 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type AiUsageRecord } from '../db';
+import {
+  captureLocalDataContext,
+  isActiveLocalDataContext,
+  type AiUsageRecord,
+} from '../db';
+import { useAuth } from '../stores/auth';
+import { useLocalDataDb } from './useLocalDataDb';
 
 function currentMonthKey(): string {
   const d = new Date();
@@ -16,28 +22,50 @@ const EMPTY: AiUsageRecord = {
 
 export function useCurrentMonthUsage(): AiUsageRecord {
   const key = currentMonthKey();
-  const rec = useLiveQuery(() => db.aiUsage.get(key), [key]);
-  return rec ?? { ...EMPTY, month: key };
+  const userId = useAuth((state) => state.user?.id ?? null);
+  const localDb = useLocalDataDb();
+  const result = useLiveQuery(
+    async () => ({
+      userId,
+      usage: localDb ? await localDb.aiUsage.get(key) : undefined,
+    }),
+    [key, localDb, userId],
+  );
+  return result?.userId === userId ? result.usage ?? { ...EMPTY, month: key } : { ...EMPTY, month: key };
 }
 
 export async function recordVoiceUsage(seconds: number, costCents: number) {
+  const context = captureLocalDataContext();
+  if (!isActiveLocalDataContext(context)) return;
   const key = currentMonthKey();
-  const current = (await db.aiUsage.get(key)) ?? { ...EMPTY, month: key };
-  await db.aiUsage.put({
-    ...current,
-    voiceSeconds: current.voiceSeconds + seconds,
-    estimatedCostCents: current.estimatedCostCents + costCents,
-    updatedAt: new Date().toISOString(),
-  });
+  try {
+    const current = (await context.db.aiUsage.get(key)) ?? { ...EMPTY, month: key };
+    if (!isActiveLocalDataContext(context)) return;
+    await context.db.aiUsage.put({
+      ...current,
+      voiceSeconds: current.voiceSeconds + seconds,
+      estimatedCostCents: current.estimatedCostCents + costCents,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    if (isActiveLocalDataContext(context)) throw error;
+  }
 }
 
 export async function recordVisionUsage(calls: number, costCents: number) {
+  const context = captureLocalDataContext();
+  if (!isActiveLocalDataContext(context)) return;
   const key = currentMonthKey();
-  const current = (await db.aiUsage.get(key)) ?? { ...EMPTY, month: key };
-  await db.aiUsage.put({
-    ...current,
-    visionCalls: current.visionCalls + calls,
-    estimatedCostCents: current.estimatedCostCents + costCents,
-    updatedAt: new Date().toISOString(),
-  });
+  try {
+    const current = (await context.db.aiUsage.get(key)) ?? { ...EMPTY, month: key };
+    if (!isActiveLocalDataContext(context)) return;
+    await context.db.aiUsage.put({
+      ...current,
+      visionCalls: current.visionCalls + calls,
+      estimatedCostCents: current.estimatedCostCents + costCents,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    if (isActiveLocalDataContext(context)) throw error;
+  }
 }

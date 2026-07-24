@@ -1,31 +1,66 @@
-import { api } from './client';
-import { cacheProjects, cacheItems, getCachedProjects, getCachedProject } from '../db';
+import { api, isOfflineError, SessionChangedError } from './client';
+import {
+  captureLocalDataContext,
+  getCachedProject,
+  getCachedProjects,
+  isActiveLocalDataContext,
+  replaceCachedProjectDetail,
+  replaceCachedProjects,
+} from '../db';
+import { getSessionSnapshot, isCurrentSession } from '../stores/auth';
 import type { Project } from '../types';
 
 export async function listProjects() {
+  const session = getSessionSnapshot();
+  const context = captureLocalDataContext();
   try {
     const result = await api<{ projects: Project[] }>('/api/projects');
-    // Cache for offline use
-    cacheProjects(result.projects).catch(() => {});
+    if (!session || !isCurrentSession(session) || !isActiveLocalDataContext(context)) {
+      throw new SessionChangedError();
+    }
+    if (result.projects.some((project) => project.userId !== session.user.id)) {
+      throw new Error('The server returned a project from another account');
+    }
+    await replaceCachedProjects(context, result.projects).catch((error) => {
+      console.warn('[offline-cache] Could not cache projects', error);
+    });
+    if (!isCurrentSession(session) || !isActiveLocalDataContext(context)) {
+      throw new SessionChangedError();
+    }
     return result;
   } catch (err) {
-    // Offline fallback
-    const cached = await getCachedProjects();
+    if (!isOfflineError(err) || !session || !isCurrentSession(session) || !isActiveLocalDataContext(context)) {
+      throw err;
+    }
+    const cached = await getCachedProjects(context);
     if (cached.length > 0) return { projects: cached };
     throw err;
   }
 }
 
 export async function getProject(id: string) {
+  const session = getSessionSnapshot();
+  const context = captureLocalDataContext();
   try {
     const result = await api<{ project: Project }>(`/api/projects/${id}`);
-    // Cache project and its items
-    cacheProjects([result.project]).catch(() => {});
-    if (result.project.items) cacheItems(result.project.items).catch(() => {});
+    if (!session || !isCurrentSession(session) || !isActiveLocalDataContext(context)) {
+      throw new SessionChangedError();
+    }
+    if (result.project.userId !== session.user.id) {
+      throw new Error('The server returned a project from another account');
+    }
+    await replaceCachedProjectDetail(context, result.project).catch((error) => {
+      console.warn('[offline-cache] Could not cache project detail', error);
+    });
+    if (!isCurrentSession(session) || !isActiveLocalDataContext(context)) {
+      throw new SessionChangedError();
+    }
     return result;
   } catch (err) {
-    // Offline fallback
-    const cached = await getCachedProject(id);
+    if (!isOfflineError(err) || !session || !isCurrentSession(session) || !isActiveLocalDataContext(context)) {
+      throw err;
+    }
+    const cached = await getCachedProject(context, id);
     if (cached) return { project: cached };
     throw err;
   }

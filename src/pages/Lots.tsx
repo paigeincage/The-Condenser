@@ -1,13 +1,23 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Lot } from '../db';
+import { type Lot } from '../db';
 import { config } from '../config/builder';
-import {} from 'react-router-dom';
 import { useState } from 'react';
 import { TopBar } from '../components/layout/TopBar';
 import { useUI } from '../stores/ui';
+import { useAuth } from '../stores/auth';
+import { useLocalDataDb } from '../hooks/useLocalDataDb';
 
 export function Lots() {
-  const allLots = useLiveQuery(() => db.lots.toArray()) ?? [];
+  const userId = useAuth((state) => state.user?.id ?? null);
+  const localDb = useLocalDataDb();
+  const lotsResult = useLiveQuery(
+    async () => ({
+      userId,
+      lots: localDb ? await localDb.lots.toArray() : [],
+    }),
+    [localDb, userId],
+  );
+  const allLots = lotsResult?.userId === userId ? lotsResult.lots : [];
   const addToast = useUI((s) => s.addToast);
   const [search, setSearch] = useState('');
   const [filterStage, setFilterStage] = useState('');
@@ -23,6 +33,10 @@ export function Lots() {
 
   const handleImportPaste = async () => {
     if (!pasteData.trim()) return;
+    if (!localDb) {
+      addToast('Sign in before importing a schedule', 'error');
+      return;
+    }
     try {
       const rows = pasteData.trim().split('\n').map(row => row.split('\t'));
       if (rows.length < 2) { addToast('Need at least a header row + data', 'error'); return; }
@@ -67,8 +81,8 @@ export function Lots() {
 
       if (lots.length === 0) { addToast('No valid rows found', 'error'); return; }
 
-      await db.lots.clear();
-      await db.lots.bulkAdd(lots);
+      await localDb.lots.clear();
+      await localDb.lots.bulkAdd(lots);
       addToast(`Imported ${lots.length} lots`, 'success');
       setShowPaste(false);
       setPasteData('');

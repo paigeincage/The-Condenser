@@ -3,7 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Sparkles } from 'lucide-react';
 import { useProfile } from '../../hooks/useProfile';
 import { useWeather } from '../../hooks/useWeather';
-import { db } from '../../db';
+import { useLocalDataDb } from '../../hooks/useLocalDataDb';
+import { useAuth } from '../../stores/auth';
 
 const DEFAULT_LAT = 30.6327;
 const DEFAULT_LON = -97.6779;
@@ -17,7 +18,16 @@ interface Props {
 
 export function SplashScreen({ onDismiss }: Props) {
   const profile = useProfile();
-  const communities = useLiveQuery(() => db.communities.toArray()) ?? [];
+  const userId = useAuth((state) => state.user?.id ?? null);
+  const localDb = useLocalDataDb();
+  const communityResult = useLiveQuery(
+    async () => ({
+      userId,
+      communities: localDb ? await localDb.communities.toArray() : [],
+    }),
+    [localDb, userId],
+  );
+  const communities = communityResult?.userId === userId ? communityResult.communities : [];
   const defaultCommunity =
     communities.find((c) => c.id === profile.weatherCommunityId) ??
     communities.find((c) => c.isDefault) ??

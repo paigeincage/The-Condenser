@@ -53,6 +53,7 @@ filesRouter.get('/:fileId/download', async (req, res) => {
   if (!file) { res.status(404).json({ error: 'File not found' }); return; }
   const fs = await import('fs');
   if (!fs.existsSync(file.storagePath)) { res.status(404).json({ error: 'File missing from disk' }); return; }
+  res.setHeader('Cache-Control', 'private, no-store');
   res.download(file.storagePath, file.originalName);
 });
 

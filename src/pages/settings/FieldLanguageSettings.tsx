@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { TopBar } from '../../components/layout/TopBar';
-import { db, type FieldLangEntry } from '../../db';
+import { type FieldLangEntry } from '../../db';
 import { config } from '../../config/builder';
 import { Section } from '../../components/settings/SettingsField';
+import { useAuth } from '../../stores/auth';
+import { useLocalDataDb } from '../../hooks/useLocalDataDb';
 
 const SEED_ENTRIES: Omit<FieldLangEntry, 'id' | 'createdAt'>[] = [
   { term: 'Straps', trade: 'Framing / Siding', aliases: ['rat run', 'metal strap', 'wind brace'] },
@@ -17,16 +19,25 @@ const SEED_ENTRIES: Omit<FieldLangEntry, 'id' | 'createdAt'>[] = [
 ];
 
 export function FieldLanguageSettings() {
-  const entries = useLiveQuery(() => db.fieldLanguage.toArray()) ?? [];
+  const userId = useAuth((state) => state.user?.id ?? null);
+  const localDb = useLocalDataDb();
+  const entryResult = useLiveQuery(
+    async () => ({
+      userId,
+      entries: localDb ? await localDb.fieldLanguage.toArray() : [],
+    }),
+    [localDb, userId],
+  );
+  const entries = entryResult?.userId === userId ? entryResult.entries : [];
   const [expanded, setExpanded] = useState(false);
   const [seeded, setSeeded] = useState(false);
 
   useEffect(() => {
-    if (seeded) return;
+    if (seeded || !localDb) return;
     (async () => {
-      const existing = await db.fieldLanguage.count();
+      const existing = await localDb.fieldLanguage.count();
       if (existing === 0) {
-        await db.fieldLanguage.bulkPut(
+        await localDb.fieldLanguage.bulkPut(
           SEED_ENTRIES.map((e) => ({
             ...e,
             id: crypto.randomUUID(),
@@ -36,20 +47,21 @@ export function FieldLanguageSettings() {
       }
       setSeeded(true);
     })();
-  }, [seeded]);
+  }, [localDb, seeded]);
 
   const tradeOptions = Array.from(
     new Set([...Object.keys(config.tradePartners), ...entries.map((e) => e.trade)])
   ).sort();
 
   const addEntry = async () => {
+    if (!localDb) return;
     const term = prompt('Standard term (e.g. "Nail Pops")');
     if (!term) return;
     const trade = prompt(`Trade (choose from:\n${tradeOptions.join('\n')})`);
     if (!trade) return;
     const aliasStr = prompt('Aliases, comma-separated (e.g. "nail pop, popped nail")');
     const aliases = aliasStr ? aliasStr.split(',').map((a) => a.trim()).filter(Boolean) : [];
-    await db.fieldLanguage.put({
+    await localDb.fieldLanguage.put({
       id: crypto.randomUUID(),
       term: term.trim(),
       trade: trade.trim(),
@@ -59,8 +71,9 @@ export function FieldLanguageSettings() {
   };
 
   const removeEntry = async (id: string) => {
+    if (!localDb) return;
     if (!confirm('Remove this term?')) return;
-    await db.fieldLanguage.delete(id);
+    await localDb.fieldLanguage.delete(id);
   };
 
   return (

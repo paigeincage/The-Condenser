@@ -1,15 +1,25 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type ItemPhoto } from '../db';
+import {
+  captureLocalDataContext,
+  isActiveLocalDataContext,
+  type ItemPhoto,
+} from '../db';
+import { useAuth } from '../stores/auth';
+import { useLocalDataDb } from './useLocalDataDb';
 
 export function useItemPhotos(itemId: string | undefined | null): ItemPhoto[] {
-  const photos = useLiveQuery(
-    () =>
-      itemId
-        ? db.itemPhotos.where('itemId').equals(itemId).toArray()
-        : Promise.resolve([] as ItemPhoto[]),
-    [itemId]
+  const userId = useAuth((state) => state.user?.id ?? null);
+  const localDb = useLocalDataDb();
+  const result = useLiveQuery(
+    async () => ({
+      userId,
+      photos: itemId && localDb
+        ? await localDb.itemPhotos.where('itemId').equals(itemId).toArray()
+        : [],
+    }),
+    [itemId, localDb, userId],
   );
-  return photos ?? [];
+  return result?.userId === userId ? result.photos : [];
 }
 
 const MAX_DIM = 1600;
@@ -55,8 +65,13 @@ async function resizeImage(dataUrl: string): Promise<string> {
 }
 
 export async function addItemPhoto(itemId: string, projectId: string, file: File): Promise<ItemPhoto> {
+  const context = captureLocalDataContext();
+  if (!context) throw new Error('Sign in before saving a photo');
   const raw = await fileToDataUrl(file);
   const resized = await resizeImage(raw);
+  if (!isActiveLocalDataContext(context)) {
+    throw new Error('The signed-in account changed before the photo was saved');
+  }
   const record: ItemPhoto = {
     id: crypto.randomUUID(),
     itemId,
@@ -65,10 +80,12 @@ export async function addItemPhoto(itemId: string, projectId: string, file: File
     takenAt: new Date().toISOString(),
     createdAt: Date.now(),
   };
-  await db.itemPhotos.put(record);
+  await context.db.itemPhotos.put(record);
   return record;
 }
 
 export async function deleteItemPhoto(id: string): Promise<void> {
-  await db.itemPhotos.delete(id);
+  const context = captureLocalDataContext();
+  if (!context) return;
+  await context.db.itemPhotos.delete(id);
 }

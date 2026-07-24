@@ -33,11 +33,19 @@ const SPLASH_SESSION_KEY = 'condenser_splash_seen_v1';
 
 function RequireAuth() {
   const token = useAuth((s) => s.token);
+  const user = useAuth((s) => s.user);
+  const sessionEpoch = useAuth((s) => s.sessionEpoch);
   const location = useLocation();
-  if (!token) {
+  if (!token || !user) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
-  return <Outlet />;
+  return <Outlet key={sessionEpoch ?? user.id} />;
+}
+
+function RequireAnonymous() {
+  const token = useAuth((state) => state.token);
+  const user = useAuth((state) => state.user);
+  return token && user ? <Navigate to="/" replace /> : <Outlet />;
 }
 
 function AppShell() {
@@ -68,6 +76,7 @@ export default function App() {
   useAccessibility();
   useTheme();
   useAccentColor();
+  const authenticated = useAuth((state) => !!state.token && !!state.user);
 
   const [showSplash, setShowSplash] = useState(() => {
     try {
@@ -89,11 +98,13 @@ export default function App() {
   return (
     <BrowserRouter>
       <Toast />
-      {showSplash && <SplashScreen onDismiss={() => setShowSplash(false)} />}
+      {showSplash && authenticated && <SplashScreen onDismiss={() => setShowSplash(false)} />}
       <main className="pb-24">
         <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<Signup />} />
+          <Route element={<RequireAnonymous />}>
+            <Route path="/login" element={<Login />} />
+            <Route path="/signup" element={<Signup />} />
+          </Route>
           <Route element={<RequireAuth />}>
             <Route element={<AppShellHome />}>
               <Route path="/" element={<Home />} />

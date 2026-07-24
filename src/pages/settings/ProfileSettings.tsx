@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { TopBar } from '../../components/layout/TopBar';
 import { useProfile, saveProfile } from '../../hooks/useProfile';
 import { TextField, Toggle, SelectField, Section } from '../../components/settings/SettingsField';
-import type { GreetingWord } from '../../db';
+import { captureLocalDataContext, type GreetingWord } from '../../db';
 
 const GREETINGS: GreetingWord[] = ['Howdy', 'Hey', 'Welcome', "Mornin'", 'Hola'];
 
@@ -17,9 +17,11 @@ export function ProfileSettings() {
       alert('Photo must be under 2MB');
       return;
     }
+    const initiatingContext = captureLocalDataContext();
+    if (!initiatingContext) return;
     const reader = new FileReader();
     reader.onload = () => {
-      saveProfile({ photoDataUrl: reader.result as string });
+      void saveProfile({ photoDataUrl: reader.result as string }, initiatingContext);
     };
     reader.readAsDataURL(file);
   };

@@ -1,6 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Profile } from '../db';
+import {
+  captureLocalDataContext,
+  isActiveLocalDataContext,
+  type LocalDataContext,
+  type Profile,
+} from '../db';
 import { config } from '../config/builder';
+import { useAuth } from '../stores/auth';
+import { useLocalDataDb } from './useLocalDataDb';
 
 const DEFAULT_PROFILE: Profile = {
   id: 'main',
@@ -37,17 +44,35 @@ const DEFAULT_PROFILE: Profile = {
 };
 
 export function useProfile(): Profile {
-  const profile = useLiveQuery(() => db.profile.get('main'), []);
-  return profile ?? DEFAULT_PROFILE;
+  const userId = useAuth((state) => state.user?.id ?? null);
+  const localDb = useLocalDataDb();
+  const result = useLiveQuery(
+    async () => ({
+      userId,
+      profile: localDb ? await localDb.profile.get('main') : undefined,
+    }),
+    [localDb, userId],
+  );
+  return result?.userId === userId ? result.profile ?? DEFAULT_PROFILE : DEFAULT_PROFILE;
 }
 
-export async function saveProfile(patch: Partial<Profile>): Promise<void> {
-  const current = (await db.profile.get('main')) ?? DEFAULT_PROFILE;
-  const next: Profile = {
-    ...current,
-    ...patch,
-    id: 'main',
-    updatedAt: new Date().toISOString(),
-  };
-  await db.profile.put(next);
+export async function saveProfile(
+  patch: Partial<Profile>,
+  initiatingContext?: LocalDataContext,
+): Promise<void> {
+  const context = initiatingContext ?? captureLocalDataContext();
+  if (!isActiveLocalDataContext(context)) return;
+  try {
+    const current = (await context.db.profile.get('main')) ?? DEFAULT_PROFILE;
+    if (!isActiveLocalDataContext(context)) return;
+    const next: Profile = {
+      ...current,
+      ...patch,
+      id: 'main',
+      updatedAt: new Date().toISOString(),
+    };
+    await context.db.profile.put(next);
+  } catch (error) {
+    if (isActiveLocalDataContext(context)) throw error;
+  }
 }

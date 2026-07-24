@@ -551,7 +551,7 @@ playbooksRouter.get(
     }
     res.setHeader('Content-Type', evidence.mimeType);
     res.setHeader('Content-Length', evidence.sizeBytes.toString());
-    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('Cache-Control', 'private, no-store');
     res.sendFile(path.resolve(evidence.storagePath), (error) => {
       if (!error) return;
       console.error('[playbooks] Failed to stream evidence', error);

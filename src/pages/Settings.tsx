@@ -57,8 +57,8 @@ export function Settings() {
   const clearAuth = useAuth((s) => s.clearAuth);
   const profile = useProfile();
 
-  const handleLogout = () => {
-    clearAuth();
+  const handleLogout = async () => {
+    await clearAuth();
     nav('/login', { replace: true });
   };
 

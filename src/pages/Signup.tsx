@@ -36,7 +36,7 @@ export function Signup() {
         password,
         company: company.trim() || undefined,
       });
-      setAuth(token, user);
+      await setAuth(token, user);
       nav('/', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Signup failed');
