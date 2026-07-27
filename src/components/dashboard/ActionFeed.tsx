@@ -15,44 +15,49 @@ interface Props {
 
 export function ActionFeed({ title, icon, items, emptyLabel = 'Nothing here' }: Props) {
   return (
-    <div className="dash-card">
-      <div className="flex items-center gap-3 mb-5">
+    <section className="rounded-[14px] border border-[var(--dash-border)] bg-[var(--dash-card)] p-3.5 shadow-sm lg:p-5">
+      <div className="mb-2.5 flex items-center gap-2.5">
         {icon && (
-          <div className="w-10 h-10 rounded-xl bg-[var(--dash-card-2)] border border-[var(--dash-border)] flex items-center justify-center text-[var(--dash-cyan)]">
+          <div className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-[var(--accent-tint)] text-[var(--accent-soft)] [&_svg]:h-4 [&_svg]:w-4">
             {icon}
           </div>
         )}
-        <h3 className="text-xl font-extrabold text-[var(--dash-text)] tracking-tight">{title}</h3>
+        <h2 className="text-[13.5px] font-bold text-[var(--dash-text)]">{title}</h2>
       </div>
       {items.length === 0 ? (
-        <div className="text-sm text-[var(--dash-text-3)] text-center py-8">{emptyLabel}</div>
+        <div className="py-6 text-center text-xs text-[var(--dash-text-2)]">
+          {emptyLabel}
+        </div>
       ) : (
-        <ul className="space-y-3.5">
+        <ul className="divide-y divide-[var(--dash-border)]">
           {items.map((item) => {
             const dotColor =
               item.accent === 'warn'
-                ? 'text-[var(--dash-red)] bg-[var(--dash-red)]'
+                ? 'bg-[var(--dash-red)]'
                 : item.accent === 'success'
-                ? 'text-[var(--dash-green)] bg-[var(--dash-green)]'
-                : 'text-[var(--dash-cyan)] bg-[var(--dash-cyan)]';
+                ? 'bg-[var(--dash-green)]'
+                : 'bg-[var(--chart-1)]';
             return (
               <li
                 key={item.id}
-                className="flex items-start gap-4 p-2.5 -mx-2.5 rounded-xl transition-colors hover:bg-[var(--accent-tint)]"
+                className="flex min-h-12 items-start gap-2.5 py-2.5"
               >
-                <span className={`dash-bullet mt-1.5 ${dotColor}`} aria-hidden />
+                <span
+                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotColor}`}
+                  aria-hidden
+                />
                 <div className="flex-1 min-w-0">
-                  <div className="text-[15px] font-bold text-[var(--dash-text)] leading-tight break-words">
+                  <div className="break-words text-[13px] font-semibold leading-snug text-[var(--dash-text)]">
                     {item.title}
                   </div>
                   {item.subtitle && (
-                    <div className="text-xs text-[var(--dash-text-2)] mt-1 break-words">
+                    <div className="mt-0.5 break-words text-[11.5px] leading-relaxed text-[var(--dash-text-2)]">
                       {item.subtitle}
                     </div>
                   )}
                 </div>
                 {item.timestamp && (
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--dash-text-3)] shrink-0 bg-[var(--dash-card-2)] px-2 py-1 rounded-md border border-[var(--dash-border)]">
+                  <div className="shrink-0 rounded-md bg-[var(--dash-card-2)] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[var(--dash-text-2)]">
                     {item.timestamp}
                   </div>
                 )}
@@ -61,6 +66,6 @@ export function ActionFeed({ title, icon, items, emptyLabel = 'Nothing here' }: 
           })}
         </ul>
       )}
-    </div>
+    </section>
   );
 }

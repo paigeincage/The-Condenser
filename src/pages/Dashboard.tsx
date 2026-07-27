@@ -82,111 +82,195 @@ export function Dashboard() {
       .finally(() => setLoading(false));
   }, []);
 
+  const retryDashboard = () => {
+    setLoading(true);
+    setError(false);
+    getDashboard()
+      .then(setData)
+      .catch(() => setError(true))
+      .finally(() => setLoading(false));
+  };
+
   const monthShort = new Date().toLocaleDateString('en-US', { month: 'short' });
+  const stageTotal =
+    data?.stageData.reduce((total, stage) => total + stage.count, 0) ?? 0;
 
   return (
-    <div className="dash-root -mx-5 -mt-0 px-5 lg:-mx-8 lg:px-8 pt-8 pb-16 min-h-dvh">
-      {/* Header */}
-      <header className="flex flex-wrap items-end justify-between gap-4 mb-8 lg:mb-10">
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="dash-chip">Live · {new Date().toLocaleDateString('en-US', { weekday: 'short' })}</span>
+    <div className="dash-root -mx-[var(--shell-gutter)] min-h-dvh pb-16">
+      <header className="border-b border-[var(--dash-border)] bg-[var(--dash-card)] px-[var(--shell-gutter)] py-4 lg:rounded-b-2xl lg:border-x">
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-[var(--dash-text)] lg:text-[30px]">
+              Dashboard
+            </h1>
+            <p className="mt-1 truncate text-[12.5px] text-[var(--dash-text-2)]">
+              {profile.firstName ? `${profile.firstName}'s homes` : 'All homes'} · live overview
+            </p>
           </div>
-          <h1 className="text-4xl lg:text-5xl font-extrabold tracking-tight text-[var(--dash-text)]">
-            {profile.firstName ? `${profile.firstName}'s` : ''} Dashboard
-          </h1>
-          <p className="text-sm text-[var(--dash-text-2)] mt-2">
-            {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-          </p>
-        </div>
-        <div className="text-right hidden lg:block">
-          <div className="text-[11px] font-bold uppercase tracking-[0.15em] text-[var(--dash-text-3)]">Last updated</div>
-          <div className="text-sm text-[var(--dash-text-2)] mt-1">Just now</div>
+          <time
+            dateTime={new Date().toISOString()}
+            className="shrink-0 rounded-[10px] border border-[var(--dash-border)] bg-[var(--dash-card-2)] px-3 py-2 text-[12px] font-semibold text-[var(--dash-text)]"
+          >
+            {new Date().toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+            })}
+          </time>
         </div>
       </header>
 
+      <div className="px-[var(--shell-gutter)] pt-4 lg:pt-6">
       {loading ? (
-        <div className="text-center py-24 text-sm text-[var(--dash-text-3)]">Loading your dashboard…</div>
+        <DashboardLoading />
       ) : error || !data ? (
-        <div className="dash-card text-center py-16">
-          <div className="text-base font-bold text-[var(--dash-text)] mb-1.5">Couldn't load the dashboard</div>
-          <div className="text-xs text-[var(--dash-text-2)]">Check your connection and try again.</div>
+        <div className="rounded-[14px] border border-[var(--dash-border)] bg-[var(--dash-card)] px-5 py-14 text-center shadow-sm">
+          <div className="text-base font-bold text-[var(--dash-text)]">
+            Couldn&apos;t load the dashboard
+          </div>
+          <div className="mt-1.5 text-xs text-[var(--dash-text-2)]">
+            Check your connection and try again.
+          </div>
+          <button
+            type="button"
+            onClick={retryDashboard}
+            className="mx-auto mt-4 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-card-2)] px-4 py-2.5 text-sm font-semibold text-[var(--dash-text)]"
+          >
+            Try again
+          </button>
         </div>
       ) : !data.hasProjects ? (
-        <div className="dash-card text-center py-16">
-          <div className="text-lg font-extrabold text-[var(--dash-text)] mb-1.5">No homes yet</div>
-          <div className="text-sm text-[var(--dash-text-2)] mb-5">
-            Your dashboard fills in as you add homes and punch lists. Add your first home to get started.
+        <div className="rounded-[14px] border border-[var(--dash-border)] bg-[var(--dash-card)] px-6 py-14 text-center shadow-sm">
+          <div className="text-lg font-extrabold text-[var(--dash-text)]">
+            No homes yet
           </div>
-          <button onClick={() => nav('/new')} className="app-btn-primary mx-auto">Add a home</button>
+          <div className="mx-auto mb-5 mt-1.5 max-w-sm text-sm text-[var(--dash-text-2)]">
+            Your dashboard fills in as you add homes and punch lists. Add your first
+            home to get started.
+          </div>
+          <button onClick={() => nav('/new')} className="app-btn-primary mx-auto">
+            Add a home
+          </button>
         </div>
       ) : (
-        <>
-          {/* TOP ROW — Hero Metrics */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5 mb-6 lg:mb-8">
-            <HeroMetric label="Active Homes" value={data.heroes.activeHomes} sublabel="Under management" icon={<IconHome />} />
-            <HeroMetric label={`Completed · ${monthShort}`} value={data.heroes.completedThisMonth} sublabel="This month" icon={<IconCheck />} />
-            <HeroMetric label="Completed · Quarter" value={data.heroes.completedThisQuarter} sublabel="Current quarter" icon={<IconCalendar />} />
-            <HeroMetric label="Avg Build Days" value={data.heroes.avgBuildDays ?? '—'} sublabel="Start → complete" icon={<IconZap />} />
+        <div className="space-y-3 lg:space-y-5">
+          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4 lg:gap-4">
+            <HeroMetric
+              label="Active Homes"
+              value={data.heroes.activeHomes}
+              sublabel="Under management"
+              icon={<IconHome />}
+            />
+            <HeroMetric
+              label={`Completed · ${monthShort}`}
+              value={data.heroes.completedThisMonth}
+              sublabel="This month"
+              icon={<IconCheck />}
+            />
+            <HeroMetric
+              label="Completed · Quarter"
+              value={data.heroes.completedThisQuarter}
+              sublabel="Current quarter"
+              icon={<IconCalendar />}
+            />
+            <HeroMetric
+              label="Avg Build Days"
+              value={data.heroes.avgBuildDays ?? '—'}
+              sublabel="Start to complete"
+              icon={<IconZap />}
+            />
           </div>
 
-          {/* Desktop-only: middle + bottom rows */}
-          <div className="hidden lg:block">
-            {/* MIDDLE ROW */}
-            <div className="grid grid-cols-2 gap-5 mb-8">
-              <ChartCard title="Homes by Stage" subtitle="Where every home stands right now" icon={<IconChart />}>
-                {data.stageData.length ? (
-                  <StageBarChart data={data.stageData} />
-                ) : (
-                  <EmptyChart label="Set a build stage on your homes to see this" />
-                )}
-              </ChartCard>
+          <div className="grid gap-3 lg:grid-cols-2 lg:gap-5">
+            <ChartCard
+              title="Homes by build stage"
+              icon={<IconChart />}
+              badge={stageTotal ? `${stageTotal} ${stageTotal === 1 ? 'home' : 'homes'}` : undefined}
+            >
+              {data.stageData.length ? (
+                <StageBarChart data={data.stageData} />
+              ) : (
+                <EmptyChart label="Set a build stage on your homes to see this" />
+              )}
+            </ChartCard>
 
-              <ChartCard title="Build Velocity" subtitle="Average days from start to complete · trending down is good" icon={<IconActivity />} badge="6 months">
-                {data.velocity.length ? (
-                  <VelocityLineChart data={data.velocity} />
-                ) : (
-                  <EmptyChart label="Completes with start + finish dates will chart here" />
-                )}
-              </ChartCard>
+            <ChartCard
+              title="Punch items added / week"
+              icon={<IconPulse />}
+              badge="Last 8 weeks"
+            >
+              <PunchActivityChart data={data.punchActivity} />
+            </ChartCard>
 
-              <ChartCard title="Punch Items / Week" subtitle="How active is your list engine" icon={<IconPulse />} badge="Last 8 weeks">
-                <PunchActivityChart data={data.punchActivity} />
-              </ChartCard>
+            <ChartCard
+              title="Busiest trades"
+              subtitle="Open work across every home"
+              icon={<IconClock />}
+            >
+              <TradeResponseList data={data.tradeLoad} />
+            </ChartCard>
 
-              <ChartCard title="Busiest Trades" subtitle="Open items by trade across all homes · longer bar = more work" icon={<IconClock />}>
-                <TradeResponseList data={data.tradeLoad} />
-              </ChartCard>
-            </div>
-
-            {/* BOTTOM ROW */}
-            <div className="grid grid-cols-3 gap-5">
-              <ActionFeed title="Needs Attention" icon={<IconAlert />} items={data.needsAttention} emptyLabel="Nothing overdue — nice work" />
-              <ActionFeed title="Upcoming Closes" icon={<IconFlag />} items={data.upcoming} emptyLabel="No closes scheduled" />
-              <ActionFeed title="Recent Activity" icon={<IconPulse />} items={data.recentActivity} emptyLabel="No recent activity" />
-            </div>
+            <ChartCard
+              title="Build velocity"
+              subtitle="Average days from start to completion"
+              icon={<IconActivity />}
+              badge="6 months"
+            >
+              {data.velocity.length ? (
+                <VelocityLineChart data={data.velocity} />
+              ) : (
+                <EmptyChart label="Completed homes with start and finish dates will chart here" />
+              )}
+            </ChartCard>
           </div>
 
-          {/* Mobile-only: Needs Attention + notice */}
-          <div className="lg:hidden mt-6 space-y-4">
-            <ActionFeed title="Needs Attention" icon={<IconAlert />} items={data.needsAttention} emptyLabel="Nothing overdue — nice work" />
-            <div className="dash-card text-center">
-              <div className="text-base font-bold text-[var(--dash-text)] mb-1.5">Full dashboard on desktop</div>
-              <div className="text-xs text-[var(--dash-text-2)]">
-                Charts and activity feeds open up at 1024px+. Open this on your laptop for the full view.
-              </div>
-            </div>
+          <div className="grid gap-3 md:grid-cols-3 lg:gap-5">
+            <ActionFeed
+              title="Needs attention"
+              icon={<IconAlert />}
+              items={data.needsAttention}
+              emptyLabel="Nothing overdue — nice work"
+            />
+            <ActionFeed
+              title="Upcoming closes"
+              icon={<IconFlag />}
+              items={data.upcoming}
+              emptyLabel="No closes scheduled"
+            />
+            <ActionFeed
+              title="Recent activity"
+              icon={<IconPulse />}
+              items={data.recentActivity}
+              emptyLabel="No recent activity"
+            />
           </div>
-        </>
+        </div>
       )}
+      </div>
+    </div>
+  );
+}
+
+function DashboardLoading() {
+  return (
+    <div aria-label="Loading your dashboard" className="space-y-3">
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((item) => (
+          <div
+            key={item}
+            className="h-[112px] animate-pulse rounded-[14px] border border-[var(--dash-border)] bg-[var(--dash-card)]"
+          />
+        ))}
+      </div>
+      <div className="h-44 animate-pulse rounded-[14px] border border-[var(--dash-border)] bg-[var(--dash-card)]" />
+      <span className="sr-only">Loading your dashboard…</span>
     </div>
   );
 }
 
 function EmptyChart({ label }: { label: string }) {
   return (
-    <div className="h-[260px] flex items-center justify-center text-center px-6">
-      <p className="text-sm text-[var(--dash-text-3)]">{label}</p>
+    <div className="flex h-32 items-center justify-center px-6 text-center lg:h-40">
+      <p className="text-xs text-[var(--dash-text-2)]">{label}</p>
     </div>
   );
 }
@@ -205,22 +289,32 @@ function ChartCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="dash-card">
-      <div className="flex items-start justify-between mb-5 gap-3">
-        <div className="flex items-start gap-3 min-w-0">
+    <section className="rounded-[14px] border border-[var(--dash-border)] bg-[var(--dash-card)] p-3.5 shadow-sm lg:p-5">
+      <div className="mb-3 flex items-start justify-between gap-3 lg:mb-4">
+        <div className="flex min-w-0 items-start gap-2.5">
           {icon && (
-            <div className="w-10 h-10 rounded-xl bg-[var(--dash-card-2)] border border-[var(--dash-border)] flex items-center justify-center text-[var(--dash-cyan)] shrink-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[var(--accent-tint)] text-[var(--accent-soft)]">
               {icon}
             </div>
           )}
           <div className="min-w-0">
-            <h3 className="text-xl font-extrabold text-[var(--dash-text)] tracking-tight truncate">{title}</h3>
-            {subtitle && <p className="text-xs text-[var(--dash-text-2)] mt-1 leading-relaxed">{subtitle}</p>}
+            <h2 className="truncate text-[13.5px] font-bold text-[var(--dash-text)]">
+              {title}
+            </h2>
+            {subtitle && (
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--dash-text-2)]">
+                {subtitle}
+              </p>
+            )}
           </div>
         </div>
-        {badge && <span className="dash-chip shrink-0">{badge}</span>}
+        {badge && (
+          <span className="shrink-0 text-[11.5px] font-semibold text-[var(--accent-soft)]">
+            {badge}
+          </span>
+        )}
       </div>
       {children}
-    </div>
+    </section>
   );
 }

@@ -1,131 +1,131 @@
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 @import url('https://fonts.cdnfonts.com/css/open-dyslexic');
 @import "tailwindcss";
 
-/* =============================================
-   Color tokens — drive the whole app
-   Swap on html[data-theme="dark|light"]
-   ============================================= */
+/* Claude Design foundations */
 @theme {
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --font-display: 'Barlow Condensed', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
 :root,
 html[data-theme="light"] {
-  /* Neutrals — warm white to black */
-  --bg: #FAFAF8;
-  --bg-2: #F3F0EC;
+  color-scheme: light;
+
+  --bg: #F7F8FA;
+  --bg-2: #EDEBE6;
   --card: #FFFFFF;
-  --card-2: #F0EDEA;
-  --card-3: #E8E5E1;
+  --card-2: #F9F4F4;
+  --card-3: #EDEBE6;
   --border: #E4E1DD;
-  --border-2: #D4D0CB;
+  --border-2: #C9C5BF;
   --text: #1A1A22;
-  --text-2: #555560;
-  --text-3: #8A8A94;
-  --text-4: #B0B0B8;
+  --text-2: #5A5F6A;
+  --text-3: #9AA0AA;
+  --text-4: #C9C5BF;
 
-  /* Brand — Texas A&M maroon (true on light) */
   --accent: #500000;
-  --accent-hover: #6B1020;
-  --accent-deep: #3A0000;
+  --accent-hover: #7A1028;
+  --accent-deep: #350000;
   --accent-soft: #8B1429;
-  --accent-tint: rgba(80, 0, 0, 0.08);
-  --accent-tint-2: rgba(80, 0, 0, 0.15);
-  --accent-glow: rgba(80, 0, 0, 0.25);
+  --accent-tint: rgba(80, 0, 0, 0.045);
+  --accent-tint-2: rgba(80, 0, 0, 0.12);
+  --accent-glow: rgba(80, 0, 0, 0.18);
+  --accent-foreground: var(--accent);
+  --focus-ring: var(--accent);
+  --field-border: var(--border-2);
 
-  /* Status */
-  --red: #DC2A3C;
-  --green: #16A34A;
-  --amber: #D97706;
+  --red: #C2362B;
+  --green: #1B7F4B;
+  --amber: #B7791F;
+  --chart-1: #500000;
+  --chart-2: #A9485A;
+  --scroll-thumb: #C9C5BF;
 
-  /* Chart colors (lighter variants for readability) */
-  --chart-1: #7A1028;
-  --chart-2: #B85068;
+  --shadow-card: 0 1px 3px rgba(26, 26, 34, 0.06);
+  --shadow-card-hover: 0 2px 7px rgba(26, 26, 34, 0.08);
+  --shadow-elevated: 0 4px 16px rgba(26, 26, 34, 0.1);
+  --shadow-accent: 0 1px 2px rgba(80, 0, 0, 0.25);
 
-  /* Scrollbar */
-  --scroll-thumb: #D4D0CB;
-
-  /* Tailwind compat (legacy — some components still use these) */
+  /* Tailwind compatibility for existing screens. */
   --color-cblack: #1A1A22;
-  --color-g50: #FAFAF8;
-  --color-g100: #F0EDEA;
+  --color-g50: #F7F8FA;
+  --color-g100: #F9F4F4;
   --color-g200: #E4E1DD;
-  --color-g300: #D4D0CB;
-  --color-g400: #8A8A94;
-  --color-g500: #555560;
-  --color-g600: #3A3A42;
+  --color-g300: #C9C5BF;
+  --color-g400: #9AA0AA;
+  --color-g500: #5A5F6A;
+  --color-g600: #373740;
   --color-g700: #1A1A22;
-  --color-g800: #F8F8FA;
+  --color-g800: #F7F8FA;
   --color-g900: #FFFFFF;
-  --color-surface: #F3F0EC;
-  --color-surface-2: #E8E5E1;
+  --color-surface: #F7F8FA;
+  --color-surface-2: #EDEBE6;
   --color-mar: #500000;
-  --color-mar-l: rgba(80, 0, 0, 0.08);
-  --color-mar-m: rgba(80, 0, 0, 0.18);
-  --color-mar-light: #6B1020;
+  --color-mar-l: rgba(80, 0, 0, 0.045);
+  --color-mar-m: rgba(80, 0, 0, 0.12);
+  --color-mar-light: #7A1028;
 }
 
 html[data-theme="dark"] {
-  /* Neutrals — near-black to white */
-  --bg: #0F1012;
-  --bg-2: #151619;
-  --card: #1A1C1F;
-  --card-2: #222428;
-  --card-3: #2A2D31;
-  --border: #2D2F34;
-  --border-2: #3A3D42;
-  --text: #F2F3F5;
-  --text-2: #A8ABB2;
-  --text-3: #72767C;
-  --text-4: #4A4D52;
+  color-scheme: dark;
 
-  /* Brand — brighter maroon for visibility on dark */
-  --accent: #8B1429;
-  --accent-hover: #A81D37;
-  --accent-deep: #6B0C1F;
-  --accent-soft: #C93D54;
-  --accent-tint: rgba(139, 20, 41, 0.12);
-  --accent-tint-2: rgba(139, 20, 41, 0.22);
-  --accent-glow: rgba(168, 29, 55, 0.35);
+  --bg: #17171C;
+  --bg-2: #1F1F26;
+  --card: #26262E;
+  --card-2: #1F1F26;
+  --card-3: #2C2C35;
+  --border: #2C2C35;
+  --border-2: #4A4A55;
+  --text: #F2F2F5;
+  --text-2: #9AA0AA;
+  --text-3: #8E939D;
+  --text-4: #4A4A55;
 
-  /* Status */
-  --red: #FF6B6B;
-  --green: #7EE8A8;
-  --amber: #FFB454;
+  --accent: #C7445B;
+  --accent-hover: #D6536A;
+  --accent-deep: #8B1429;
+  --accent-soft: #E07B8F;
+  --accent-tint: rgba(139, 20, 41, 0.16);
+  --accent-tint-2: rgba(139, 20, 41, 0.26);
+  --accent-glow: rgba(167, 51, 73, 0.28);
+  --accent-foreground: var(--accent-soft);
+  --focus-ring: var(--accent-soft);
+  --field-border: #727680;
 
-  /* Chart colors */
-  --chart-1: #C93D54;
-  --chart-2: #8B1429;
+  --red: #E9685D;
+  --green: #3FA46F;
+  --amber: #D9A441;
+  --chart-1: #D76579;
+  --chart-2: #A73349;
+  --scroll-thumb: #4A4A55;
 
-  --scroll-thumb: #2D2F34;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.2);
+  --shadow-card-hover: 0 2px 8px rgba(0, 0, 0, 0.24);
+  --shadow-elevated: 0 6px 20px rgba(0, 0, 0, 0.28);
+  --shadow-accent: 0 2px 9px rgba(0, 0, 0, 0.26);
 
-  /* Tailwind compat overrides */
-  --color-cblack: #F2F3F5;
-  --color-g50: #151619;
-  --color-g100: #1A1C1F;
-  --color-g200: #2D2F34;
-  --color-g300: #3A3D42;
-  --color-g400: #72767C;
-  --color-g500: #A8ABB2;
-  --color-g600: #D4D6DB;
-  --color-g700: #F2F3F5;
-  --color-g800: #151619;
-  --color-g900: #0F1012;
-  --color-surface: #1A1C1F;
-  --color-surface-2: #222428;
-  --color-mar: #8B1429;
-  --color-mar-l: rgba(139, 20, 41, 0.12);
-  --color-mar-m: rgba(139, 20, 41, 0.22);
-  --color-mar-light: #A81D37;
+  --color-cblack: #F2F2F5;
+  --color-g50: #1F1F26;
+  --color-g100: #26262E;
+  --color-g200: #2C2C35;
+  --color-g300: #4A4A55;
+  --color-g400: #8E939D;
+  --color-g500: #9AA0AA;
+  --color-g600: #D5D5DB;
+  --color-g700: #F2F2F5;
+  --color-g800: #1F1F26;
+  --color-g900: #17171C;
+  --color-surface: #26262E;
+  --color-surface-2: #1F1F26;
+  --color-mar: #A73349;
+  --color-mar-l: rgba(167, 51, 73, 0.12);
+  --color-mar-m: rgba(167, 51, 73, 0.24);
+  --color-mar-light: #C4435C;
 }
 
-/* ============================================= */
 * {
-  margin: 0;
-  padding: 0;
   box-sizing: border-box;
 }
 
@@ -133,230 +133,394 @@ html {
   --font-scale: 1;
   font-size: calc(16px * var(--font-scale));
   scroll-behavior: smooth;
+  background: var(--bg);
 }
 
 body {
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
-  font-family: 'Inter', system-ui, sans-serif;
-  line-height: 1.55;
-  min-height: 100dvh;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior: none;
-  transition: background-color 0.3s ease, color 0.3s ease;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 #root {
   min-height: 100dvh;
 }
 
-/* Subtle blueprint grid overlay + radial glow */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background-image:
-    linear-gradient(var(--border) 1px, transparent 1px),
-    linear-gradient(90deg, var(--border) 1px, transparent 1px);
-  background-size: 48px 48px;
-  opacity: 0.35;
-  mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
-  -webkit-mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
-}
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background-image:
-    radial-gradient(ellipse 80% 60% at 20% 0%, var(--accent-tint), transparent 50%),
-    radial-gradient(ellipse 60% 40% at 80% 100%, var(--accent-tint), transparent 50%);
-}
-
-body > * {
-  position: relative;
-  z-index: 1;
-}
-
-.app-shell {
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 0 20px;
+.app-shell,
+.app-shell-home,
+.app-shell-wide {
+  --shell-gutter: 16px;
+  width: 100%;
   min-height: 100dvh;
-}
-@media (min-width: 1024px) {
-  .app-shell {
-    max-width: 880px;
-    padding: 0 32px;
-  }
+  margin: 0 auto;
+  padding-inline: var(--shell-gutter);
 }
 
+.app-shell,
 .app-shell-home {
   max-width: 680px;
-  margin: 0 auto;
-  padding: 0 20px;
-  min-height: 100dvh;
-}
-@media (min-width: 1024px) {
-  .app-shell-home {
-    max-width: 1120px;
-    padding: 0 40px;
-  }
 }
 
 .app-shell-wide {
   max-width: 1400px;
-  margin: 0 auto;
-  padding: 0 20px;
-  min-height: 100dvh;
 }
-@media (min-width: 1024px) {
+
+@media (min-width: 640px) {
+  .app-shell,
+  .app-shell-home,
   .app-shell-wide {
-    padding: 0 32px;
+    --shell-gutter: 20px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-shell {
+    --shell-gutter: 32px;
+    max-width: 880px;
+  }
+
+  .app-shell-home {
+    --shell-gutter: 40px;
+    max-width: 1120px;
+  }
+
+  .app-shell-wide {
+    --shell-gutter: 32px;
   }
 }
 
 @supports (-webkit-touch-callout: none) {
-  input, select, textarea {
+  input,
+  select,
+  textarea {
     font-size: 16px !important;
   }
 }
 
-input, button, textarea, select {
+input,
+button,
+textarea,
+select {
   font: inherit;
 }
 
-::-webkit-scrollbar {
-  width: 4px;
+button,
+[role="button"] {
+  -webkit-tap-highlight-color: transparent;
 }
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+::selection {
+  background: var(--accent-tint-2);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+html[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]),
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  border-color: var(--field-border);
+}
+
+html[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]):focus,
+html[data-theme="dark"] select:focus,
+html[data-theme="dark"] textarea:focus {
+  border-color: var(--focus-ring);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
-  border-radius: 2px;
+  border-radius: 999px;
 }
 
-/* =============================================
-   Typography utilities
-   ============================================= */
+/* Inter now handles both body and display typography. */
 .font-display {
-  font-family: 'Barlow Condensed', sans-serif;
-  letter-spacing: -0.01em;
-}
-.font-mono {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  letter-spacing: -0.02em;
 }
 
-/* =============================================
-   Card recipe — applied to all cards across app
-   ============================================= */
+.font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+/* Shared surfaces */
 .app-card {
   position: relative;
-  background: var(--card);
-  border: 2px solid var(--border);
-  border-radius: 20px;
-  padding: 20px;
-  transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
   overflow: hidden;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
+
 .app-card::before {
-  content: '';
-  position: absolute;
-  top: -1px; left: 12%; right: 12%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent 0%, var(--accent-glow) 50%, transparent 100%);
-  opacity: 0.6;
-  transition: opacity 0.25s ease, left 0.25s ease, right 0.25s ease;
-  pointer-events: none;
+  display: none;
 }
+
 .app-card:hover {
-  border-color: var(--accent-glow);
-  transform: translateY(-2px);
-  box-shadow: 0 12px 32px -12px var(--accent-glow);
+  transform: none;
+  box-shadow: var(--shadow-card);
 }
-.app-card:hover::before {
-  opacity: 1;
-  left: 6%;
-  right: 6%;
-}
+
 .app-card--interactive {
   cursor: pointer;
 }
 
-/* Chip — same everywhere */
+.app-card--interactive:hover {
+  border-color: var(--border-2);
+  box-shadow: var(--shadow-card-hover);
+}
+
 .app-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: 4px 9px;
   background: var(--accent-tint);
-  color: var(--accent);
+  color: var(--accent-foreground);
   border: 1px solid var(--accent-tint-2);
-  border-radius: 9999px;
+  border-radius: 7px;
   font-size: 10px;
   font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
-}
-html[data-theme="dark"] .app-chip {
-  color: var(--accent-soft);
 }
 
-/* Primary button */
-.app-btn-primary {
+/*
+ * Dark mode needs separate accent values for filled buttons and foreground
+ * labels. Exact class-token selectors avoid treating hover/focus utilities as
+ * always active, while accent remains unchanged for filled controls.
+ */
+html[data-theme="dark"] [class~="text-[var(--accent)]"],
+html[data-theme="dark"] [style*="color: var(--accent)"] {
+  color: var(--accent-foreground) !important;
+}
+
+html[data-theme="dark"] [class~="hover:text-[var(--accent)]"]:hover,
+html[data-theme="dark"] .group:hover [class~="group-hover:text-[var(--accent)]"],
+html[data-theme="dark"] .text-mar {
+  color: var(--accent-foreground) !important;
+}
+
+html[data-theme="dark"] [class~="text-[var(--accent)]"][class~="hover:text-white"]:hover {
+  color: #FFFFFF !important;
+}
+
+html[data-theme="dark"] [class~="border-[var(--accent)]"]:not([class~="bg-[var(--accent)]"]),
+html[data-theme="dark"] [class~="hover:border-[var(--accent)]"]:hover,
+html[data-theme="dark"] [class~="hover:!border-[var(--accent)]"]:hover,
+html[data-theme="dark"] [class~="focus:border-[var(--accent)]"]:focus,
+html[data-theme="dark"] [class~="focus-visible:border-[var(--accent)]"]:focus-visible,
+html[data-theme="dark"] [class~="focus-within:border-[var(--accent)]"]:focus-within,
+html[data-theme="dark"] .group:hover [class~="group-hover:border-[var(--accent)]"] {
+  border-color: var(--accent-foreground) !important;
+}
+
+.app-btn-primary,
+.app-btn-ghost {
   display: inline-flex;
+  min-height: 44px;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 12px 20px;
-  background: var(--accent);
-  color: white;
-  font-weight: 700;
-  border-radius: 10px;
-  border: 2px solid var(--accent);
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  cursor: pointer;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
+
+.app-btn-primary {
+  background: var(--accent);
+  color: #FFFFFF;
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow-accent);
+}
+
 .app-btn-primary:hover {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
+
 .app-btn-primary:active {
-  transform: scale(0.98);
+  box-shadow: none;
 }
 
 .app-btn-ghost {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 12px 20px;
-  background: var(--card-2);
+  background: var(--card);
   color: var(--text);
-  font-weight: 700;
-  border-radius: 10px;
-  border: 2px solid var(--border);
-  transition: border-color 0.2s ease, background 0.2s ease;
-  cursor: pointer;
-}
-.app-btn-ghost:hover {
-  border-color: var(--accent-glow);
-  background: var(--accent-tint);
-  color: var(--accent);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
 }
 
-/* Bullet dot with ring for visibility (from dashboard) */
-.app-bullet {
-  width: 12px;
-  height: 12px;
-  border-radius: 9999px;
-  box-shadow: 0 0 0 3px rgba(128, 128, 128, 0.08), 0 0 12px currentColor;
+.app-btn-ghost:hover {
+  background: var(--card-2);
+  border-color: var(--border-2);
+  color: var(--text);
+}
+
+.app-bullet,
+.dash-bullet {
+  width: 10px;
+  height: 10px;
   flex-shrink: 0;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+/* Neutralize legacy accent-colored glow utilities without changing their layout. */
+[class*="shadow-"][class*="accent-glow"] {
+  box-shadow: var(--shadow-card) !important;
+}
+
+/* Shared mobile headers */
+.app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 calc(var(--shell-gutter, 16px) * -1) 16px;
+  padding: 10px var(--shell-gutter, 16px);
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+
+.app-topbar__leading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.app-topbar__back,
+.app-theme-toggle {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text-2);
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.app-topbar__back:hover,
+.app-theme-toggle:hover {
+  background: var(--card-2);
+  border-color: var(--border-2);
+  color: var(--accent-foreground);
+}
+
+.app-topbar__title {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-topbar__right {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-topbar__right button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+/* Bottom navigation follows the plain, high-contrast Claude Design treatment. */
+.app-bottom-nav {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  background: var(--card);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -2px 12px rgba(26, 26, 34, 0.04);
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+.app-bottom-nav__inner {
+  display: flex;
+  width: 100%;
+  max-width: 1120px;
+  min-height: 58px;
+  margin: 0 auto;
+  align-items: stretch;
+  justify-content: space-around;
+  padding: 4px 8px 0;
+}
+
+.app-bottom-nav__link {
+  position: relative;
+  display: flex;
+  min-width: 72px;
+  min-height: 52px;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 12px;
+  border-radius: 12px;
+  color: var(--text-3);
+  font-size: 0.65625rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.app-bottom-nav__link:hover {
+  background: var(--card-2);
+  color: var(--text-2);
+}
+
+.app-bottom-nav__link--active,
+.app-bottom-nav__link--active:hover {
+  background: transparent;
+  color: var(--accent-foreground);
+  font-weight: 700;
 }
 
 /* Accessibility */
@@ -370,45 +534,78 @@ html[data-font="dyslexic"] button {
 }
 
 html[data-contrast="high"] body {
+  --border: var(--text-3);
   --text-2: var(--text);
   --text-3: var(--text-2);
 }
 
-/* Animations */
-@keyframes toast-in {
-  from { opacity: 0; transform: translateX(-50%) translateY(-20px); }
-  to { opacity: 1; transform: translateX(-50%) translateY(0); }
-}
-@keyframes toast-out {
-  from { opacity: 1; transform: translateX(-50%) translateY(0); }
-  to { opacity: 0; transform: translateX(-50%) translateY(-20px); }
-}
-@keyframes pulse-soft {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
-}
-@keyframes fade-up {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.animate-fade-up {
-  animation: fade-up 0.5s ease-out both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .animate-fade-up { animation: none; opacity: 1; }
+@media (pointer: coarse) {
+  button:not([role="switch"]),
+  [role="button"] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* Keep compact switch tracks aligned while extending their tap area. */
+  button[role="switch"][class~="h-8"]::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
 }
 
-/* =============================================
-   DASHBOARD — uses global theme tokens
-   Now inherits bg / card / accent from :root
-   ============================================= */
+/* Motion */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-12px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+@keyframes toast-out {
+  from { opacity: 1; transform: translateX(-50%) translateY(0); }
+  to { opacity: 0; transform: translateX(-50%) translateY(-12px); }
+}
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-up {
+  animation: fade-up 300ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .animate-fade-up {
+    opacity: 1;
+  }
+}
+
+/* Dashboard compatibility */
 .dash-root {
   --dash-bg: var(--bg);
   --dash-bg-2: var(--bg-2);
   --dash-card: var(--card);
   --dash-card-2: var(--card-2);
   --dash-border: var(--border);
-  --dash-border-glow: var(--accent-glow);
+  --dash-border-glow: var(--border-2);
   --dash-cyan: var(--accent);
   --dash-cyan-dim: var(--accent-deep);
   --dash-text: var(--text);
@@ -417,74 +614,65 @@ html[data-contrast="high"] body {
   --dash-red: var(--red);
   --dash-amber: var(--amber);
   --dash-green: var(--green);
-  color: var(--text);
   min-height: 100dvh;
-  font-family: 'Inter', system-ui, sans-serif;
+  color: var(--text);
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
-/* Card variant used on dashboard */
 .dash-card {
   position: relative;
-  background: var(--card);
-  border: 2px solid var(--border);
-  border-radius: 24px;
-  padding: 24px;
-  transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
   overflow: hidden;
+  padding: 20px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
+
 .dash-card::before {
-  content: '';
-  position: absolute;
-  top: -1px; left: 10%; right: 10%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent 0%, var(--accent-glow) 50%, transparent 100%);
-  opacity: 0.7;
-  transition: opacity 0.25s ease, left 0.25s ease, right 0.25s ease;
-  pointer-events: none;
+  display: none;
 }
+
 .dash-card:hover {
-  border-color: var(--accent-glow);
-  transform: translateY(-2px);
-  box-shadow: 0 12px 32px -12px var(--accent-glow);
-}
-.dash-card:hover::before {
-  opacity: 1;
-  left: 4%;
-  right: 4%;
+  transform: none;
+  border-color: var(--border);
+  box-shadow: var(--shadow-card);
 }
 
-.dash-hero { cursor: default; }
+.dash-hero {
+  cursor: default;
+}
+
 .dash-hero:hover .dash-hero-number {
-  color: var(--accent);
-  text-shadow: 0 0 24px var(--accent-glow);
+  color: var(--text);
+  text-shadow: none;
 }
 
-.dash-root .recharts-cartesian-grid line { stroke: var(--border); }
-.dash-root .recharts-text { fill: var(--text-2); }
-.dash-root .recharts-tooltip-wrapper { outline: none; }
+.dash-root .recharts-cartesian-grid line {
+  stroke: var(--border);
+}
+
+.dash-root .recharts-text {
+  fill: var(--text-2);
+}
+
+.dash-root .recharts-tooltip-wrapper {
+  outline: none;
+}
 
 .dash-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: 4px 9px;
   background: var(--accent-tint);
-  color: var(--accent);
+  color: var(--accent-foreground);
   border: 1px solid var(--accent-tint-2);
-  border-radius: 9999px;
+  border-radius: 7px;
   font-size: 10px;
   font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-html[data-theme="dark"] .dash-chip {
-  color: var(--accent-soft);
-}
-
-.dash-bullet {
-  width: 12px;
-  height: 12px;
-  border-radius: 9999px;
-  box-shadow: 0 0 0 3px rgba(128, 128, 128, 0.08), 0 0 12px currentColor;
-  flex-shrink: 0;
 }

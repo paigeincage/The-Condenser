@@ -9,8 +9,11 @@ import {
   Search,
   FolderClosed,
   FileText,
-  Sparkles,
   ArrowRight,
+  BookOpen,
+  ChevronRight,
+  Home as HomeIcon,
+  RefreshCw,
 } from 'lucide-react';
 import { listProjects } from '../api/projects';
 import { useProfile } from '../hooks/useProfile';
@@ -22,15 +25,35 @@ type ModalKey = 'active' | 'spec' | 'docs' | 'add' | 'edit' | 'brain' | null;
 export function Home() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [modal, setModal] = useState<ModalKey>(null);
   const profile = useProfile();
   const nav = useNavigate();
 
-  useEffect(() => {
+  const loadProjects = () => {
+    setLoading(true);
+    setLoadError(false);
     listProjects()
       .then((r) => setProjects(r.projects))
-      .catch(() => {})
+      .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    listProjects()
+      .then((response) => {
+        if (!cancelled) setProjects(response.projects);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -45,6 +68,37 @@ export function Home() {
   const spec = projects.filter((p) => p.status === 'spec');
   const projectsWithDocs = projects.filter((p) => (p._count?.files || 0) > 0);
   const totalDocs = projects.reduce((n, p) => n + (p._count?.files || 0), 0);
+  const activeOpenItems = active.reduce(
+    (total, project) =>
+      total +
+      Math.max(
+        0,
+        (project._count?.items || 0) - (project.statusCounts?.done || 0),
+      ),
+    0,
+  );
+  const specOpenItems = spec.reduce(
+    (total, project) =>
+      total +
+      Math.max(
+        0,
+        (project._count?.items || 0) - (project.statusCounts?.done || 0),
+      ),
+    0,
+  );
+  const recentProject = [...projects].sort(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+  )[0];
+  const now = new Date();
+  const greeting =
+    now.getHours() < 12
+      ? 'Good morning'
+      : now.getHours() < 17
+        ? 'Good afternoon'
+        : 'Good evening';
+  const initials =
+    `${profile.firstName.charAt(0)}${profile.lastName.charAt(0)}`.toUpperCase() ||
+    'CM';
 
   const openProject = (id: string) => {
     setModal(null);
@@ -52,82 +106,172 @@ export function Home() {
   };
 
   return (
-    <div className="pt-6 pb-24">
-      {/* HEADER */}
-      <header className="flex items-start justify-between mb-8 gap-3 animate-fade-up">
-        <div className="min-w-0">
-          <span className="app-chip">
-            <Sparkles size={10} strokeWidth={2.5} />
-            The Condenser
-          </span>
-          <h1 className="font-display text-4xl font-extrabold uppercase tracking-tight text-[var(--text)] leading-none mt-2">
-            {profile.firstName ? `Hey, ${profile.firstName}` : 'Welcome back'}
-          </h1>
-          <p className="text-[11px] text-[var(--text-3)] mt-2">
-            Built for construction managers, by a construction manager
-          </p>
+    <div className="mx-auto max-w-[720px] pb-24">
+      <header className="-mx-[var(--shell-gutter)] border-b border-[var(--border)] bg-[var(--card)] px-[var(--shell-gutter)] py-4 sm:mx-0 sm:mt-4 sm:rounded-2xl sm:border sm:px-5 animate-fade-up">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="truncate text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-[var(--text)]">
+              {greeting}{profile.firstName ? `, ${profile.firstName}` : ''}
+            </h1>
+            <p className="mt-1 text-[12px] text-[var(--text-2)]">
+              {now.toLocaleDateString('en-US', {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+              })}
+              {!loading && !loadError && (
+                <>
+                  {' · '}
+                  {active.length} active {active.length === 1 ? 'home' : 'homes'}
+                  {' · '}
+                  <span
+                    className={
+                      activeOpenItems > 0
+                        ? 'font-semibold text-[var(--red)]'
+                        : 'font-semibold text-[var(--green)]'
+                    }
+                  >
+                    {activeOpenItems} open {activeOpenItems === 1 ? 'item' : 'items'}
+                  </span>
+                </>
+              )}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <ThemeToggle className="!rounded-full !border !bg-[var(--card-2)]" />
+            <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-[var(--accent)] text-sm font-bold text-white">
+              {profile.photoDataUrl ? (
+                <img
+                  src={profile.photoDataUrl}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                initials
+              )}
+            </div>
+          </div>
         </div>
-        <ThemeToggle />
       </header>
 
-      {/* QUICK ACTIONS */}
-      <SectionLabel>Quick Actions</SectionLabel>
+      <div className="pt-4">
       <div
-        className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-8 animate-fade-up"
+        className="grid grid-cols-2 gap-2.5 animate-fade-up"
         style={{ animationDelay: '0.1s' }}
       >
         <ActionTile
           primary
           icon={<Plus size={22} strokeWidth={2.5} />}
           title="New Project"
-          desc="Start a new punch list or walk"
+          desc="Drop an inspection PDF or start a field walk"
           onClick={() => nav('/new')}
         />
         <ActionTile
           icon={<Pencil size={18} strokeWidth={2} />}
           title="Edit / Add"
-          desc="Update or add to an existing project"
           onClick={() => setModal('edit')}
         />
         <ActionTile
           icon={<Mic size={18} strokeWidth={2} />}
           title="Brain Dump"
-          desc="Speak — Claude sorts multi-home rambles"
           onClick={() => setModal('brain')}
         />
       </div>
 
-      {/* FILES */}
-      <SectionLabel>Files</SectionLabel>
+      <div className="mt-6">
+        <SectionLabel>Folders</SectionLabel>
+        {loadError ? (
+          <div className="rounded-[14px] border border-[var(--border)] bg-[var(--card)] px-5 py-8 text-center shadow-sm">
+            <p className="text-sm font-semibold text-[var(--text)]">
+              Couldn&apos;t load your homes
+            </p>
+            <p className="mt-1 text-xs text-[var(--text-2)]">
+              Check your connection and try again.
+            </p>
+            <button
+              type="button"
+              onClick={loadProjects}
+              className="mx-auto mt-4 flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-2)] px-4 text-sm font-semibold text-[var(--text)]"
+            >
+              <RefreshCw size={15} />
+              Try again
+            </button>
+          </div>
+        ) : (
       <div
-        className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 lg:gap-3 animate-fade-up"
+            className="overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--card)] shadow-sm animate-fade-up"
         style={{ animationDelay: '0.2s' }}
       >
         <FolderTile
           count={loading ? '…' : active.length}
           name="Active Homes"
-          desc="In-progress punch lists"
+              desc={
+                loading
+                  ? 'Loading homes…'
+                  : `${activeOpenItems} open ${activeOpenItems === 1 ? 'item' : 'items'}`
+              }
+              icon={<HomeIcon size={20} />}
+              accent
           onClick={() => setModal('active')}
         />
         <FolderTile
           count={loading ? '…' : spec.length}
           name="Spec Homes"
-          desc="Model + inventory homes"
+              desc={
+                loading
+                  ? 'Loading homes…'
+                  : `${specOpenItems} open ${specOpenItems === 1 ? 'item' : 'items'}`
+              }
+              icon={<HomeIcon size={20} strokeDasharray="3 2.4" />}
           onClick={() => setModal('spec')}
         />
         <FolderTile
-          count={1}
+              count={null}
           name="Playbooks"
-          desc="Guided plans · 89-day home build"
+              desc="Guided build plans and schedules"
+              icon={<BookOpen size={19} />}
           onClick={() => nav('/playbooks')}
         />
         <FolderTile
           count={loading ? '…' : totalDocs}
           name="Documents"
-          desc="Reports, notes, photos · filed per address"
+              desc={
+                loading
+                  ? 'Loading files…'
+                  : 'Inspection PDFs and files · filed by address'
+              }
+              icon={<FileText size={19} />}
           onClick={() => setModal('docs')}
         />
         <AddFolderTile onClick={() => setModal('add')} />
+      </div>
+        )}
+      </div>
+
+      {!loading && !loadError && (
+        <div className="mt-6 animate-fade-up" style={{ animationDelay: '0.25s' }}>
+          <SectionLabel>Recent</SectionLabel>
+          {recentProject ? (
+            <RecentProjectCard
+              project={recentProject}
+              onClick={() => openProject(recentProject.id)}
+            />
+          ) : (
+            <div className="rounded-[14px] border border-dashed border-[var(--border-2)] px-5 py-7 text-center">
+              <p className="text-sm font-semibold text-[var(--text-2)]">
+                No projects yet
+              </p>
+              <button
+                type="button"
+                onClick={() => nav('/new')}
+                className="mt-2 text-sm font-semibold text-[var(--accent)]"
+              >
+                Start your first project
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       </div>
 
       {/* MODALS */}
@@ -262,7 +406,7 @@ export function Home() {
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="text-[10px] font-bold uppercase tracking-[0.15em] text-[var(--text-3)] mb-3 px-1">
+    <div className="mb-2.5 px-0.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
       {children}
     </div>
   );
@@ -277,44 +421,48 @@ function ActionTile({
 }: {
   icon: React.ReactNode;
   title: string;
-  desc: string;
+  desc?: string;
   onClick: () => void;
   primary?: boolean;
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`text-left rounded-2xl p-4 flex items-start gap-3 transition-all group ${
+      className={`group flex min-h-[60px] items-center gap-3 rounded-[14px] border p-3.5 text-left shadow-sm transition-colors ${
         primary
-          ? 'bg-[var(--accent)] text-white border-2 border-[var(--accent)] shadow-[0_8px_24px_-8px_var(--accent-glow)] hover:bg-[var(--accent-hover)] hover:shadow-[0_12px_28px_-8px_var(--accent-glow)]'
-          : 'bg-[var(--card)] border-2 border-[var(--border)] hover:border-[var(--accent-glow)]'
+          ? 'col-span-2 min-h-[64px] border-[var(--accent)] bg-[var(--accent)] px-4 text-white shadow-[0_3px_10px_var(--accent-glow)] hover:bg-[var(--accent-hover)]'
+          : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--accent-glow)]'
       }`}
     >
       <div
-        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] ${
           primary
-            ? 'bg-white/20 text-white'
-            : 'bg-[var(--card-2)] text-[var(--accent)]'
+            ? 'bg-white/15 text-white'
+            : 'bg-[var(--accent-tint)] text-[var(--accent)]'
         }`}
       >
         {icon}
       </div>
-      <div className="min-w-0 flex-1 pt-0.5">
+      <div className="min-w-0 flex-1">
         <div
-          className={`font-display uppercase font-bold text-[15px] tracking-tight leading-none ${
+          className={`text-[15px] font-bold leading-tight ${
             primary ? 'text-white' : 'text-[var(--text)]'
           }`}
         >
           {title}
         </div>
-        <div
-          className={`text-[11px] mt-1.5 leading-snug ${
-            primary ? 'text-white/80' : 'text-[var(--text-3)]'
-          }`}
-        >
-          {desc}
-        </div>
+        {desc && (
+          <div
+            className={`mt-1 text-[11.5px] leading-snug ${
+              primary ? 'text-white/75' : 'text-[var(--text-3)]'
+            }`}
+          >
+            {desc}
+          </div>
+        )}
       </div>
+      {primary && <ChevronRight size={17} className="shrink-0 text-white/80" />}
     </button>
   );
 }
@@ -323,32 +471,49 @@ function FolderTile({
   count,
   name,
   desc,
+  icon,
+  accent = false,
   onClick,
 }: {
-  count: number | string;
+  count: number | string | null;
   name: string;
   desc: string;
+  icon: React.ReactNode;
+  accent?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className="text-left rounded-2xl p-4 bg-[var(--card)] border-2 border-[var(--border)] hover:border-[var(--accent-glow)] transition-all flex flex-col gap-2.5 min-h-[132px]"
+      className="group flex min-h-[74px] w-full items-center gap-3 border-b border-[var(--border)] px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-[var(--card-2)]"
     >
-      <div className="flex items-start justify-between gap-2">
-        <FolderSvg />
-        <span className="font-mono font-extrabold text-[11px] px-2 py-0.5 rounded-full bg-[var(--card-2)] text-[var(--text)]">
-          {count}
-        </span>
+      <div
+        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[11px] ${
+          accent
+            ? 'bg-[var(--accent-tint)] text-[var(--accent)]'
+            : 'border border-[var(--border)] bg-[var(--card-2)] text-[var(--text-2)]'
+        }`}
+      >
+        {icon}
       </div>
-      <div>
-        <div className="font-display uppercase font-bold text-[17px] tracking-tight text-[var(--text)] leading-none">
+      <div className="min-w-0 flex-1">
+        <div className="text-[15.5px] font-semibold leading-tight text-[var(--text)]">
           {name}
         </div>
-        <div className="text-[11px] text-[var(--text-3)] mt-1.5 leading-snug">
+        <div className="mt-1 truncate text-[12px] leading-snug text-[var(--text-2)]">
           {desc}
         </div>
       </div>
+      {count !== null && (
+        <span className="shrink-0 rounded-md bg-[var(--card-2)] px-2 py-1 font-mono text-[11px] font-bold text-[var(--text-2)]">
+          {count}
+        </span>
+      )}
+      <ChevronRight
+        size={16}
+        className="shrink-0 text-[var(--text-3)] transition-transform group-hover:translate-x-0.5"
+      />
     </button>
   );
 }
@@ -356,33 +521,63 @@ function FolderTile({
 function AddFolderTile({ onClick }: { onClick: () => void }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className="text-center rounded-2xl p-4 bg-transparent border-2 border-dashed border-[var(--border-2)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all flex flex-col items-center justify-center gap-1 min-h-[132px] text-[var(--text-3)] group"
+      className="group flex min-h-12 w-full items-center justify-center gap-2 border-t border-dashed border-[var(--border)] px-4 py-3 text-[12px] font-semibold text-[var(--text-3)] transition-colors hover:bg-[var(--card-2)] hover:text-[var(--accent)]"
     >
-      <Plus size={28} strokeWidth={2.5} className="group-hover:text-[var(--accent)] transition-colors" />
-      <div className="font-display uppercase font-bold text-[14px] tracking-tight mt-1">
-        Add File
-      </div>
-      <div className="text-[10px] leading-snug px-2">
-        Warranty book, punch history, anything
-      </div>
+      <Plus size={15} strokeWidth={2.5} />
+      Add custom folder
     </button>
   );
 }
 
-function FolderSvg() {
+function RecentProjectCard({
+  project,
+  onClick,
+}: {
+  project: Project;
+  onClick: () => void;
+}) {
+  const status = project.statusCounts || { pending: 0, wip: 0, done: 0 };
+  const total = project._count?.items || 0;
+  const open = Math.max(0, total - status.done);
+  const progress = total > 0 ? Math.round((status.done / total) * 100) : 0;
+  const updated = new Date(project.updatedAt);
+  const updatedLabel = Number.isNaN(updated.getTime())
+    ? 'Recently updated'
+    : `Updated ${updated.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+      })}`;
+
   return (
-    <svg width="42" height="34" viewBox="0 0 44 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path
-        d="M2 8a4 4 0 0 1 4-4h11l5 5h16a4 4 0 0 1 4 4v19a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"
-        fill="var(--accent)"
-        opacity="0.85"
-      />
-      <path
-        d="M2 12h40v20a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V12z"
-        fill="var(--accent)"
-      />
-    </svg>
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full rounded-[14px] border border-[var(--border)] bg-[var(--card)] px-4 py-3.5 text-left shadow-sm transition-colors hover:border-[var(--accent-glow)]"
+    >
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[15px] font-semibold text-[var(--text)]">
+            {project.lot ? `Lot ${project.lot} · ` : ''}
+            {project.community || project.address}
+          </div>
+          <div className="mt-1 truncate text-[12px] text-[var(--text-2)]">
+            {updatedLabel} · {open} open {open === 1 ? 'item' : 'items'}
+          </div>
+        </div>
+        <span className="font-mono text-[11px] font-semibold text-[var(--accent)]">
+          {progress}%
+        </span>
+        <ChevronRight size={16} className="shrink-0 text-[var(--text-3)]" />
+      </div>
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--card-2)]">
+        <div
+          className="h-full rounded-full bg-[var(--accent)]"
+          style={{ width: `${progress}%` }}
+        />
+      </div>
+    </button>
   );
 }
 
@@ -400,31 +595,44 @@ function Modal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-up"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4 animate-fade-up"
       style={{ animationDuration: '0.15s' }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="home-modal-title"
+        aria-describedby={subtitle ? 'home-modal-subtitle' : undefined}
         onClick={(e) => e.stopPropagation()}
-        className="bg-[var(--card)] border-2 border-[var(--border-2)] rounded-2xl w-full max-w-lg max-h-[86vh] flex flex-col overflow-hidden"
+        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[20px] border border-[var(--border)] bg-[var(--card)] shadow-2xl sm:max-w-lg sm:rounded-[20px]"
       >
-        <div className="flex items-start justify-between gap-3 p-5 border-b border-[var(--border)]">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] px-4 py-3.5 sm:px-5">
           <div className="min-w-0">
-            <h3 className="font-display uppercase text-lg font-extrabold text-[var(--text)] tracking-tight leading-none">
+            <h3
+              id="home-modal-title"
+              className="text-[17px] font-bold leading-tight text-[var(--text)]"
+            >
               {title}
             </h3>
             {subtitle && (
-              <p className="text-xs text-[var(--text-3)] mt-1.5">{subtitle}</p>
+              <p
+                id="home-modal-subtitle"
+                className="mt-1 text-xs leading-relaxed text-[var(--text-2)]"
+              >
+                {subtitle}
+              </p>
             )}
           </div>
           <button
+            type="button"
             onClick={onClose}
             aria-label="Close"
-            className="w-8 h-8 rounded-full bg-[var(--card-2)] hover:bg-[var(--card-3)] flex items-center justify-center text-[var(--text-2)] shrink-0 transition-colors"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-2)] text-[var(--text-2)] transition-colors hover:bg-[var(--card-3)]"
           >
-            <X size={16} />
+            <X size={18} />
           </button>
         </div>
-        <div className="p-5 overflow-y-auto flex-1">{children}</div>
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
       </div>
     </div>
   );

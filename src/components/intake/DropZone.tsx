@@ -48,11 +48,15 @@ export function DropZone({ files, onFilesChange, disabled }: DropZoneProps) {
   return (
     <div className="space-y-3">
       <div
-        className={`relative border-2 border-dashed rounded-2xl p-8 text-center transition-all cursor-pointer ${
+        className={`relative cursor-pointer rounded-[14px] border-[1.5px] border-dashed p-6 text-center transition-colors sm:p-8 ${
           dragging
-            ? 'border-[var(--accent)] bg-[var(--accent-tint)] scale-[1.01]'
-            : 'border-[var(--border)] hover:border-[var(--accent-glow)] hover:bg-[var(--accent-tint)]'
+            ? 'border-[var(--accent)] bg-[var(--accent-tint)]'
+            : 'border-[var(--border-2)] bg-[var(--card)] hover:border-[var(--accent)] hover:bg-[var(--accent-tint)]'
         } ${disabled ? 'opacity-50 pointer-events-none' : ''}`}
+        role="button"
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled}
+        aria-label="Choose inspection files"
         onDragOver={(e) => {
           e.preventDefault();
           setDragging(true);
@@ -64,6 +68,12 @@ export function DropZone({ files, onFilesChange, disabled }: DropZoneProps) {
           addFiles(e.dataTransfer.files);
         }}
         onClick={() => inputRef.current?.click()}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
       >
         <input
           ref={inputRef}
@@ -76,19 +86,19 @@ export function DropZone({ files, onFilesChange, disabled }: DropZoneProps) {
 
         <div className="flex flex-col items-center gap-3">
           <div
-            className={`w-14 h-14 rounded-2xl flex items-center justify-center border-2 transition-colors ${
+            className={`flex h-14 w-14 items-center justify-center rounded-[14px] transition-colors ${
               dragging
-                ? 'bg-[var(--accent-tint-2)] border-[var(--accent)] text-[var(--accent)]'
-                : 'bg-[var(--card-2)] border-[var(--border)] text-[var(--text-3)]'
+                ? 'bg-[var(--accent)] text-white'
+                : 'bg-[var(--accent-tint)] text-[var(--accent)]'
             }`}
           >
             <Upload size={22} strokeWidth={2} />
           </div>
           <div>
-            <p className="font-display text-base font-bold uppercase tracking-tight text-[var(--text)]">
+            <p className="text-base font-semibold tracking-[-0.01em] text-[var(--text)]">
               {dragging ? 'Drop files here' : 'Drop files or tap to browse'}
             </p>
-            <p className="text-xs text-[var(--text-3)] mt-1">
+            <p className="mt-1 text-xs leading-5 text-[var(--text-2)]">
               PDF, DOCX, XLSX, images — we'll extract the punch items
             </p>
           </div>
@@ -100,15 +110,15 @@ export function DropZone({ files, onFilesChange, disabled }: DropZoneProps) {
           {files.map((f, i) => (
             <div
               key={`${f.name}-${i}`}
-              className="flex items-center justify-between bg-[var(--card-2)] border border-[var(--border)] rounded-xl px-3 py-2.5"
+              className="flex min-h-12 items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--card)] px-3"
             >
               <div className="flex items-center gap-3 min-w-0 flex-1">
                 <FileText size={16} className="text-[var(--accent)] shrink-0" strokeWidth={2} />
-                <span className="font-mono text-[10px] font-bold uppercase text-[var(--text-3)] w-10 shrink-0">
+                <span className="w-10 shrink-0 font-mono text-[10px] font-bold uppercase text-[var(--text-2)]">
                   {f.name.split('.').pop()}
                 </span>
                 <span className="text-sm font-semibold text-[var(--text)] truncate">{f.name}</span>
-                <span className="text-[10px] text-[var(--text-3)] shrink-0 font-mono tabular-nums">
+                <span className="shrink-0 font-mono text-[10px] tabular-nums text-[var(--text-2)]">
                   {formatSize(f.size)}
                 </span>
               </div>
@@ -118,7 +128,7 @@ export function DropZone({ files, onFilesChange, disabled }: DropZoneProps) {
                   removeFile(i);
                 }}
                 aria-label="Remove file"
-                className="text-[var(--text-4)] hover:text-[var(--red)] transition-colors p-1 shrink-0"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[var(--text-3)] transition-colors hover:bg-[var(--red)]/5 hover:text-[var(--red)]"
               >
                 <X size={16} strokeWidth={2} />
               </button>

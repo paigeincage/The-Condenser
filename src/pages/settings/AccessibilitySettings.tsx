@@ -1,4 +1,4 @@
-import { Moon, Sun, Check } from 'lucide-react';
+import { Check, Moon, Sun } from 'lucide-react';
 import { TopBar } from '../../components/layout/TopBar';
 import { useProfile, saveProfile } from '../../hooks/useProfile';
 import { useTheme } from '../../hooks/useTheme';
@@ -22,24 +22,28 @@ export function AccessibilitySettings() {
       <TopBar title="Accessibility" back />
 
       <Section title="Theme" description="Light and dark work everywhere in the app.">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Theme">
           <button
+            type="button"
             onClick={() => setTheme('light')}
-            className={`py-3 rounded-lg font-bold text-xs uppercase tracking-wider transition-colors border-2 flex items-center justify-center gap-2 ${
+            aria-pressed={theme === 'light'}
+            className={`flex min-h-11 items-center justify-center gap-2 rounded-[10px] border py-2.5 text-xs font-semibold transition-colors ${
               theme === 'light'
                 ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                : 'bg-[var(--card-2)] text-[var(--text)] border-[var(--border)] hover:border-[var(--accent-glow)]'
+                : 'bg-[var(--card)] text-[var(--text)] border-[var(--border)] hover:border-[var(--accent)]'
             }`}
           >
             <Sun size={16} strokeWidth={2.5} />
             Light
           </button>
           <button
+            type="button"
             onClick={() => setTheme('dark')}
-            className={`py-3 rounded-lg font-bold text-xs uppercase tracking-wider transition-colors border-2 flex items-center justify-center gap-2 ${
+            aria-pressed={theme === 'dark'}
+            className={`flex min-h-11 items-center justify-center gap-2 rounded-[10px] border py-2.5 text-xs font-semibold transition-colors ${
               theme === 'dark'
                 ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                : 'bg-[var(--card-2)] text-[var(--text)] border-[var(--border)] hover:border-[var(--accent-glow)]'
+                : 'bg-[var(--card)] text-[var(--text)] border-[var(--border)] hover:border-[var(--accent)]'
             }`}
           >
             <Moon size={16} strokeWidth={2.5} />
@@ -48,28 +52,31 @@ export function AccessibilitySettings() {
         </div>
       </Section>
 
-      <Section title="Action color" description="Recolors buttons and highlights across the app. Maroon is the default.">
-        <div className="flex flex-wrap gap-3">
-          {ACCENTS.map((a) => {
-            const active = (profile.accentColor || DEFAULT_ACCENT) === a.id;
+      <Section title="Action color" description="Choose the action color used for buttons and highlights.">
+        <div className="flex flex-wrap gap-3" role="radiogroup" aria-label="Action color">
+          {ACCENTS.map((accent) => {
+            const active = (profile.accentColor || DEFAULT_ACCENT) === accent.id;
             return (
               <button
-                key={a.id}
-                onClick={() => saveProfile({ accentColor: a.id })}
-                aria-label={a.label}
-                title={a.label}
-                className="flex flex-col items-center gap-1.5 group"
+                key={accent.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => saveProfile({ accentColor: accent.id })}
+                aria-label={accent.label}
+                title={accent.label}
+                className="group flex min-h-14 min-w-14 flex-col items-center gap-1.5 rounded-xl p-1"
               >
                 <span
-                  className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-transform group-hover:-translate-y-0.5 ${
-                    active ? 'ring-2 ring-offset-2 ring-offset-[var(--card)] ring-[var(--text)]' : ''
+                  className={`flex h-11 w-11 items-center justify-center rounded-xl ${
+                    active ? 'ring-2 ring-[var(--text)] ring-offset-2 ring-offset-[var(--card)]' : ''
                   }`}
-                  style={{ background: a.base, boxShadow: active ? undefined : '0 2px 8px -2px rgba(0,0,0,0.3)' }}
+                  style={{ background: accent.base }}
                 >
-                  {active && <Check size={20} strokeWidth={3} className="text-white" />}
+                  {active && <Check aria-hidden="true" size={18} strokeWidth={3} className="text-white" />}
                 </span>
-                <span className={`text-[10px] font-bold uppercase tracking-wider ${active ? 'text-[var(--text)]' : 'text-[var(--text-3)]'}`}>
-                  {a.label}
+                <span className={`text-[10px] font-semibold ${active ? 'text-[var(--text)]' : 'text-[var(--text-2)]'}`}>
+                  {accent.label}
                 </span>
               </button>
             );
@@ -78,17 +85,20 @@ export function AccessibilitySettings() {
       </Section>
 
       <Section title="Text size" description="Scales text across the entire app.">
-        <div className="grid grid-cols-5 gap-2">
+        <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label="Text size">
           {SCALE_OPTIONS.map((o) => {
             const active = Math.abs(profile.fontScale - o.value) < 0.01;
             return (
               <button
                 key={o.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
                 onClick={() => saveProfile({ fontScale: o.value })}
-                className={`py-2 rounded-lg font-semibold text-xs transition-colors border-2 ${
+                className={`min-h-11 rounded-[10px] border py-2 text-xs font-semibold transition-colors ${
                   active
                     ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                    : 'bg-[var(--card-2)] border-[var(--border)] text-[var(--text)] hover:border-[var(--accent-glow)]'
+                    : 'bg-[var(--card)] border-[var(--border)] text-[var(--text)] hover:border-[var(--accent)]'
                 }`}
                 style={{ fontSize: `${12 * o.value}px` }}
               >

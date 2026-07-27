@@ -11,22 +11,21 @@ export function TopBar({ title, back, right }: TopBarProps) {
   const nav = useNavigate();
 
   return (
-    <header className="flex items-center justify-between py-4 mb-5 gap-3">
-      <div className="flex items-center gap-2 min-w-0">
+    <header className="app-topbar">
+      <div className="app-topbar__leading">
         {back && (
           <button
+            type="button"
             onClick={() => nav(-1)}
             aria-label="Go back"
-            className="w-9 h-9 rounded-lg bg-[var(--card-2)] border-2 border-[var(--border)] flex items-center justify-center text-[var(--text-2)] hover:text-[var(--accent)] hover:border-[var(--accent-glow)] transition-colors shrink-0"
+            className="app-topbar__back"
           >
-            <ChevronLeft size={18} strokeWidth={2.5} />
+            <ChevronLeft aria-hidden="true" size={20} strokeWidth={2} />
           </button>
         )}
-        <h1 className="font-display text-xl font-extrabold uppercase tracking-tight text-[var(--text)] truncate">
-          {title}
-        </h1>
+        <h1 className="app-topbar__title">{title}</h1>
       </div>
-      {right && <div className="shrink-0">{right}</div>}
+      {right && <div className="app-topbar__right">{right}</div>}
     </header>
   );
 }

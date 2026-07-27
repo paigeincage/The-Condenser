@@ -45,21 +45,21 @@ export function NotificationsSettings() {
         {profile.quietHoursEnabled && (
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
-              <div className="text-sm font-semibold text-cblack mb-1.5">Start</div>
+              <div className="mb-1.5 text-sm font-semibold text-[var(--text)]">Start</div>
               <input
                 type="time"
                 value={profile.quietHoursStart}
                 onChange={(e) => saveProfile({ quietHoursStart: e.target.value })}
-                className="w-full px-3 py-2.5 rounded-lg border-[1.5px] border-g200 bg-[var(--card-2)] text-cblack focus:border-mar focus:outline-none"
+                className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-tint)]"
               />
             </label>
             <label className="block">
-              <div className="text-sm font-semibold text-cblack mb-1.5">End</div>
+              <div className="mb-1.5 text-sm font-semibold text-[var(--text)]">End</div>
               <input
                 type="time"
                 value={profile.quietHoursEnd}
                 onChange={(e) => saveProfile({ quietHoursEnd: e.target.value })}
-                className="w-full px-3 py-2.5 rounded-lg border-[1.5px] border-g200 bg-[var(--card-2)] text-cblack focus:border-mar focus:outline-none"
+                className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-tint)]"
               />
             </label>
           </div>

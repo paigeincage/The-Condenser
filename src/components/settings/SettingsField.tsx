@@ -4,13 +4,13 @@ export function FieldLabel({ children, hint }: { children: React.ReactNode; hint
   return (
     <div className="mb-1.5">
       <div className="text-sm font-semibold text-[var(--text)]">{children}</div>
-      {hint && <div className="text-xs text-[var(--text-3)] mt-0.5">{hint}</div>}
+      {hint && <div className="mt-0.5 text-xs text-[var(--text-2)]">{hint}</div>}
     </div>
   );
 }
 
 const INPUT_CLASS =
-  'w-full px-3 py-2.5 rounded-lg border-2 border-[var(--border)] bg-[var(--card-2)] text-[var(--text)] placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:outline-none transition-colors';
+  'min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-[var(--text)] outline-none placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-tint)]';
 
 export function TextField(
   props: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }
@@ -50,21 +50,23 @@ export function Toggle({
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="w-full flex items-center justify-between py-3 text-left group"
+      className="group flex min-h-[52px] w-full items-center justify-between py-2 text-left"
     >
       <div className="flex-1 pr-4">
         <div className="text-sm font-semibold text-[var(--text)]">{label}</div>
-        {hint && <div className="text-xs text-[var(--text-3)] mt-0.5">{hint}</div>}
+        {hint && <div className="mt-0.5 text-xs text-[var(--text-2)]">{hint}</div>}
       </div>
       <span
-        className={`inline-flex items-center h-6 w-11 rounded-full transition-colors border-2 ${
-          checked ? 'bg-[var(--accent)] border-[var(--accent)]' : 'bg-[var(--card-2)] border-[var(--border)]'
+        className={`inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors ${
+          checked ? 'bg-[var(--accent)] border-[var(--accent)]' : 'bg-[var(--card-3)] border-[var(--border-2)]'
         }`}
       >
         <span
-          className={`inline-block h-4 w-4 bg-white rounded-full shadow transform transition-transform ${
-            checked ? 'translate-x-5' : 'translate-x-0.5'
+          className={`inline-block h-[22px] w-[22px] transform rounded-full bg-white shadow-sm transition-transform ${
+            checked ? 'translate-x-[23px]' : 'translate-x-0.5'
           }`}
         />
       </span>
@@ -111,12 +113,12 @@ export function Section({
   return (
     <section className="mb-8">
       <div className="mb-3">
-        <h2 className="font-display text-xs font-bold uppercase tracking-[0.15em] text-[var(--text-3)]">
+        <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
           {title}
         </h2>
-        {description && <p className="text-xs text-[var(--text-3)] mt-1">{description}</p>}
+        {description && <p className="mt-1 text-xs text-[var(--text-2)]">{description}</p>}
       </div>
-      <div className="app-card space-y-4">{children}</div>
+      <div className="app-card space-y-4 !p-4 sm:!p-5">{children}</div>
     </section>
   );
 }

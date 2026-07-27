@@ -5,7 +5,7 @@ import { login } from '../api/auth';
 import { useAuth } from '../stores/auth';
 
 const INPUT_CLASS =
-  'w-full px-4 py-3 rounded-xl border-2 border-[var(--border)] bg-[var(--card-2)] text-[var(--text)] placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:outline-none transition-colors text-base';
+  'min-h-[52px] w-full rounded-[14px] border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-base text-[var(--text)] outline-none placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-tint)]';
 
 export function Login() {
   const nav = useNavigate();
@@ -36,21 +36,22 @@ export function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-5">
+    <div className="flex min-h-screen items-center justify-center px-5 py-10">
       <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-[var(--accent-tint)] border-2 border-[var(--accent)] flex items-center justify-center text-[var(--accent)]">
-            <LogIn size={24} strokeWidth={2} />
+        <div className="mb-8 text-center">
+          <div className="mb-4 flex justify-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-[14px] bg-[var(--accent)] text-white shadow-[0_4px_14px_rgba(80,0,0,0.2)]">
+              <LogIn size={24} strokeWidth={2} />
+            </div>
           </div>
-          <h1 className="font-display text-2xl font-bold uppercase tracking-tight text-[var(--text)]">
-            The Condenser
-          </h1>
-          <p className="text-sm text-[var(--text-3)] mt-1">Log in to your account</p>
+          <div className="text-sm font-bold text-[var(--accent)]">Condenser</div>
+          <h1 className="mt-3 text-2xl font-bold tracking-[-0.02em] text-[var(--text)]">Welcome back</h1>
+          <p className="mt-1 text-sm text-[var(--text-2)]">Log in to keep building</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="app-card space-y-4">
+        <form onSubmit={handleSubmit} className="app-card space-y-4 !p-5">
           <div>
-            <label htmlFor="email" className="block text-xs font-bold uppercase tracking-wider text-[var(--text-2)] mb-1.5">
+            <label htmlFor="email" className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
               Email
             </label>
             <input
@@ -65,7 +66,7 @@ export function Login() {
             />
           </div>
           <div>
-            <label htmlFor="password" className="block text-xs font-bold uppercase tracking-wider text-[var(--text-2)] mb-1.5">
+            <label htmlFor="password" className="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
               Password
             </label>
             <input
@@ -81,7 +82,7 @@ export function Login() {
           </div>
 
           {error && (
-            <p className="text-sm font-semibold text-red-500" role="alert">
+            <p className="text-sm font-semibold text-[var(--red)]" role="alert">
               {error}
             </p>
           )}
@@ -89,15 +90,15 @@ export function Login() {
           <button
             type="submit"
             disabled={loading || !email || !password}
-            className="app-btn-primary w-full disabled:opacity-40 disabled:cursor-not-allowed"
+            className="app-btn-primary min-h-[52px] w-full disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {loading ? 'Logging in…' : 'Log In'}
+            {loading ? 'Logging in…' : 'Log in'}
           </button>
         </form>
 
-        <p className="text-center text-sm text-[var(--text-3)] mt-6">
+        <p className="mt-6 text-center text-sm text-[var(--text-2)]">
           No account yet?{' '}
-          <Link to="/signup" className="font-bold text-[var(--accent)] hover:underline">
+          <Link to="/signup" className="font-semibold text-[var(--accent)] hover:underline">
             Sign up
           </Link>
         </p>

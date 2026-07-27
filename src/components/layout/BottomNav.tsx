@@ -14,22 +14,21 @@ export function BottomNav() {
     pathname === '/signup' ||
     /^\/project\/[^/]+\/walk$/.test(pathname)
   ) return null;
+
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 border-t-2" style={{ background: 'var(--card)', borderColor: 'var(--border)' }}>
-      <div className="max-w-[680px] lg:max-w-[880px] mx-auto flex justify-around">
+    <nav className="app-bottom-nav" aria-label="Primary navigation">
+      <div className="app-bottom-nav__inner">
         {tabs.map(({ to, label, Icon }) => (
           <NavLink
             key={to}
             to={to}
             end={to === '/'}
             className={({ isActive }) =>
-              `flex flex-col items-center py-2.5 px-4 text-[10px] font-bold uppercase tracking-wider transition-colors ${
-                isActive ? 'text-[var(--accent)]' : 'text-[var(--text-3)] hover:text-[var(--text-2)]'
-              }`
+              `app-bottom-nav__link${isActive ? ' app-bottom-nav__link--active' : ''}`
             }
           >
-            <Icon size={22} strokeWidth={2} className="mb-1" />
-            {label}
+            <Icon aria-hidden="true" size={20} strokeWidth={1.8} />
+            <span>{label}</span>
           </NavLink>
         ))}
       </div>

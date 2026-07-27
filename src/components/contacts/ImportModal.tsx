@@ -103,23 +103,28 @@ export function ImportModal({ onClose, onImported }: ImportModalProps) {
 
   return (
     <div
-      className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-[var(--card)] border-2 border-[var(--border)] w-full sm:max-w-lg max-h-[90vh] rounded-t-2xl sm:rounded-2xl flex flex-col"
+        className="flex max-h-[92dvh] w-full flex-col rounded-t-[20px] border border-[var(--border)] bg-[var(--card)] shadow-2xl sm:max-w-lg sm:rounded-[20px]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-5 pb-4 border-b border-[var(--border)] flex items-start justify-between">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3.5 sm:px-5">
           <div>
-            <h3 className="font-display text-lg font-extrabold uppercase tracking-tight text-[var(--text)]">
+            <h3 className="text-[17px] font-bold tracking-[-0.01em] text-[var(--text)]">
               Import Contacts
             </h3>
-            <p className="text-xs text-[var(--text-3)] mt-1">
+            <p className="mt-0.5 text-xs text-[var(--text-2)]">
               Upload a file to bulk-import contacts
             </p>
           </div>
-          <button onClick={onClose} className="text-[var(--text-3)] hover:text-[var(--text)] transition-colors">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close import dialog"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border)] text-[var(--text-2)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          >
             <X size={20} strokeWidth={2} />
           </button>
         </div>
@@ -128,8 +133,18 @@ export function ImportModal({ onClose, onImported }: ImportModalProps) {
           {parsed.length === 0 ? (
             <>
               <div
-                className="border-2 border-dashed border-[var(--border)] rounded-2xl p-8 text-center cursor-pointer hover:border-[var(--accent-glow)] hover:bg-[var(--accent-tint)] transition-colors"
+                className="cursor-pointer rounded-[14px] border-[1.5px] border-dashed border-[var(--border-2)] bg-[var(--card)] p-8 text-center transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-tint)]"
                 onClick={() => fileRef.current?.click()}
+                role="button"
+                tabIndex={uploading ? -1 : 0}
+                aria-disabled={uploading}
+                aria-label="Choose contacts file"
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    fileRef.current?.click();
+                  }
+                }}
               >
                 {uploading ? (
                   <div>
@@ -142,10 +157,10 @@ export function ImportModal({ onClose, onImported }: ImportModalProps) {
                   </div>
                 ) : (
                   <>
-                    <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-[var(--card-2)] border-2 border-[var(--border)] flex items-center justify-center text-[var(--accent)]">
+                    <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-[14px] bg-[var(--accent-tint)] text-[var(--accent)]">
                       <Upload size={22} strokeWidth={2} />
                     </div>
-                    <p className="font-display text-base font-bold uppercase tracking-tight text-[var(--text)] mb-1">
+                    <p className="mb-1 text-base font-semibold tracking-[-0.01em] text-[var(--text)]">
                       Tap to select file
                     </p>
                     <p className="text-xs text-[var(--text-3)]">PDF · Excel · CSV · phone contacts (.vcf)</p>
@@ -166,7 +181,7 @@ export function ImportModal({ onClose, onImported }: ImportModalProps) {
               {canPickPhone && (
                 <button
                   onClick={pickFromPhone}
-                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-[var(--accent)] text-[var(--accent)] font-bold text-sm hover:bg-[var(--accent-tint)] transition-colors"
+                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[var(--accent)] py-2.5 text-sm font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent-tint)]"
                 >
                   <Smartphone size={16} strokeWidth={2.5} />
                   Pick from my phone
@@ -174,7 +189,7 @@ export function ImportModal({ onClose, onImported }: ImportModalProps) {
               )}
 
               <div className="app-card !p-4 space-y-2">
-                <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[var(--text-3)]">
+                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
                   Quick ways to get contacts here
                 </p>
                 <div className="space-y-1.5 text-xs text-[var(--text-2)] leading-relaxed">
@@ -246,7 +261,7 @@ export function ImportModal({ onClose, onImported }: ImportModalProps) {
           )}
         </div>
 
-        <div className="p-5 pt-3 border-t border-[var(--border)] space-y-2">
+        <div className="space-y-2 border-t border-[var(--border)] px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-3 sm:p-5 sm:pt-3">
           {parsed.length > 0 ? (
             <div className="flex gap-2">
               <button onClick={() => setParsed([])} className="app-btn-ghost flex-1">

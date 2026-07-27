@@ -32,24 +32,26 @@ export function ProfileSettings() {
 
       <Section title="Your info">
         <div className="flex items-center gap-4">
-          <div
+          <button
+            type="button"
             onClick={() => fileRef.current?.click()}
-            className="w-16 h-16 rounded-full bg-surface-2 flex items-center justify-center overflow-hidden cursor-pointer border-[1.5px] border-g200 hover:border-mar transition-colors shrink-0"
+            aria-label="Choose profile photo"
+            className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--border)] bg-[var(--card-2)] transition-colors hover:border-[var(--accent)]"
           >
             {profile.photoDataUrl ? (
               <img src={profile.photoDataUrl} alt="Profile" className="w-full h-full object-cover" />
             ) : (
-              <span className="text-xl text-g400">📷</span>
+              <span className="text-xl text-[var(--text-3)]">📷</span>
             )}
-          </div>
+          </button>
           <div className="flex-1">
-            <div className="text-sm font-semibold text-cblack">Profile photo</div>
-            <div className="text-xs text-g400">Tap to upload (max 2MB)</div>
+            <div className="text-sm font-semibold text-[var(--text)]">Profile photo</div>
+            <div className="text-xs text-[var(--text-2)]">Tap to upload (max 2MB)</div>
             <input ref={fileRef} type="file" accept="image/*" onChange={handlePhoto} className="hidden" />
             {profile.photoDataUrl && (
               <button
                 onClick={() => saveProfile({ photoDataUrl: undefined })}
-                className="text-xs text-mar font-semibold mt-1 hover:underline"
+                className="mt-1 min-h-8 text-xs font-semibold text-[var(--accent)] hover:underline"
               >
                 Remove
               </button>
@@ -104,8 +106,8 @@ export function ProfileSettings() {
           onChange={(v) => saveProfile({ greetingWord: v as GreetingWord })}
           options={GREETINGS.map((g) => ({ value: g, label: g }))}
         />
-        <div className="flex items-center gap-2 bg-[var(--card-2)] rounded-lg px-3 py-2 border border-[var(--border)]">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-3)] shrink-0">Preview</span>
+        <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-2)] px-3 py-2.5">
+          <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">Preview</span>
           <span className="text-sm font-bold text-[var(--text)] truncate">
             {profile.greetingEnabled
               ? `${profile.greetingWord}, ${profile.firstName || 'there'}`

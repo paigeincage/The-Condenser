@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { CheckCircle2, FileSearch } from 'lucide-react';
 import { uploadFiles, extractFile } from '../api/files';
 import { getProject } from '../api/projects';
 import { createItemsBulk } from '../api/items';
@@ -89,34 +90,73 @@ export function Intake() {
 
   return (
     <div>
-      <TopBar title="Add Files" back />
+      <TopBar title={showReview ? `Review ${reviewItems.length} items` : 'Import report'} back />
+      <div className="-mt-4 mb-5">
+        <p className="truncate text-[13px] text-[var(--text-2)]">
+          {projectAddress || 'Add punch items from an inspection file'}
+        </p>
+        <div className="mt-3 flex gap-1.5" aria-label={showReview ? 'Step 2 of 2' : 'Step 1 of 2'}>
+          <span className="h-1 flex-1 rounded-full bg-[var(--accent)]" />
+          <span className={`h-1 flex-1 rounded-full ${showReview ? 'bg-[var(--accent)]' : 'bg-[var(--card-3)]'}`} />
+        </div>
+      </div>
 
       {!showReview ? (
         <div className="space-y-4">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--text)]">Choose an inspection file</h2>
+            <p className="mt-1 text-[13px] leading-5 text-[var(--text-2)]">
+              We&apos;ll extract the items and group them by trade. Nothing is added until you review it.
+            </p>
+          </div>
           <DropZone files={files} onFilesChange={setFiles} disabled={extracting} />
           {extracting ? (
-            <div className="app-card text-center py-6">
-              <div className="w-8 h-8 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-              <p className="text-sm text-[var(--text)] font-semibold">{extractProgress}</p>
-              <p className="text-xs text-[var(--text-3)] mt-1">Claude is reading your documents…</p>
+            <div className="app-card !p-5">
+              <div className="flex items-center gap-4">
+                <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--accent-tint)]">
+                  <div className="absolute inset-1 rounded-full border-[3px] border-[var(--accent)] border-r-transparent animate-spin" />
+                  <FileSearch size={20} className="text-[var(--accent)]" />
+                </div>
+                <div>
+                  <p className="text-base font-semibold text-[var(--text)]">Reading inspection report…</p>
+                  <p className="mt-1 text-xs text-[var(--text-2)]">{extractProgress}</p>
+                </div>
+              </div>
+              <div className="mt-4 flex items-center gap-2 border-t border-[var(--border)] pt-4 text-xs text-[var(--text-2)]">
+                <CheckCircle2 size={16} className="text-[var(--green)]" />
+                You&apos;ll review every item before it is added.
+              </div>
             </div>
           ) : (
             <button
               onClick={handleExtract}
               disabled={!files.length}
-              className="app-btn-primary w-full disabled:opacity-40 disabled:cursor-not-allowed"
+              className="app-btn-primary min-h-[52px] w-full disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Extract Items
+              Review extracted items
             </button>
           )}
         </div>
       ) : (
-        <ExtractionReview
-          items={reviewItems}
-          onItemsChange={setReviewItems}
-          onCommit={handleCommit}
-          loading={committing}
-        />
+        <div>
+          <div className="mb-4 flex items-start justify-between gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-4 shadow-sm">
+            <div>
+              <div className="text-sm font-semibold text-[var(--text)]">Check before creating</div>
+              <p className="mt-1 text-xs leading-5 text-[var(--text-2)]">
+                Tap any item to edit it, adjust its trade, or deselect it.
+              </p>
+            </div>
+            <span className="shrink-0 rounded-md bg-[var(--accent-tint)] px-2 py-1 font-mono text-[10px] font-bold text-[var(--accent)]">
+              {reviewItems.length} FOUND
+            </span>
+          </div>
+          <ExtractionReview
+            items={reviewItems}
+            onItemsChange={setReviewItems}
+            onCommit={handleCommit}
+            loading={committing}
+          />
+        </div>
       )}
     </div>
   );

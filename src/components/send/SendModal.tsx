@@ -110,55 +110,62 @@ export function SendModal({ items, projectAddress, onClose }: SendModalProps) {
 
   return (
     <div
-      className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="send-modal-title"
-        className="bg-[var(--card)] border-2 border-[var(--border)] w-full sm:max-w-lg max-h-[90vh] rounded-t-2xl sm:rounded-2xl flex flex-col"
+        className="flex max-h-[92dvh] w-full flex-col rounded-t-[20px] border border-[var(--border)] bg-[var(--card)] shadow-2xl sm:max-w-lg sm:rounded-[20px]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-5 pb-4 border-b border-[var(--border)] flex items-start justify-between">
-          <div>
-            <h3 id="send-modal-title" className="font-display text-lg font-extrabold uppercase tracking-tight text-[var(--text)]">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3.5 sm:px-5">
+          <div className="min-w-0">
+            <h3 id="send-modal-title" className="truncate text-[17px] font-bold tracking-[-0.01em] text-[var(--text)]">
               Send Punch List
             </h3>
-            <p className="text-xs text-[var(--text-3)] mt-1 font-mono uppercase tracking-wider">
+            <p className="mt-0.5 truncate text-xs text-[var(--text-2)]">
               {projectAddress}
             </p>
           </div>
-          <button onClick={onClose} aria-label="Close send dialog" className="text-[var(--text-3)] hover:text-[var(--text)] transition-colors">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close send dialog"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-[var(--border)] text-[var(--text-2)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          >
             <X size={20} strokeWidth={2} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.15em] text-[var(--text-3)] mb-2">
+            <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
               Select Trade
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Trade to send">
               {trades.map((trade) => {
                 const count = items.filter((i) => (i.trade || 'Uncategorized') === trade).length;
                 const active = selectedTrade === trade;
                 return (
                   <button
                     key={trade}
+                    type="button"
                     onClick={() => {
                       setSelectedTrade(trade);
                       setSelectedContactId('');
                       setManualMode(false);
                     }}
-                    className={`text-xs px-3 py-2 rounded-full font-bold uppercase tracking-wider border-2 transition-colors ${
+                    aria-pressed={active}
+                    className={`min-h-11 shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
                       active
                         ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                        : 'bg-[var(--card-2)] border-[var(--border)] text-[var(--text-2)] hover:border-[var(--accent-glow)]'
+                        : 'bg-[var(--card)] border-[var(--border)] text-[var(--text-2)] hover:border-[var(--accent)]'
                     }`}
                   >
                     {trade}
-                    <span className="ml-1.5 font-mono opacity-70">({count})</span>
+                    <span className="ml-1.5 font-mono text-[10px] opacity-70">{count}</span>
                   </button>
                 );
               })}
@@ -166,39 +173,39 @@ export function SendModal({ items, projectAddress, onClose }: SendModalProps) {
           </div>
 
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.15em] text-[var(--text-3)] mb-2">
+            <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
               Send To
             </div>
             {manualMode ? (
-              <div className="bg-[var(--card-2)] border border-[var(--border)] rounded-xl p-3 space-y-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-2)]">Someone else</p>
+              <div className="space-y-2 rounded-[14px] border border-[var(--border)] bg-[var(--bg)] p-3.5">
+                <p className="text-sm font-semibold text-[var(--text)]">Someone else</p>
                 <input
                   type="email"
                   value={manualEmail}
                   onChange={(e) => setManualEmail(e.target.value)}
                   placeholder="Email address"
-                  className="w-full px-3 py-2.5 rounded-lg border-2 border-[var(--border)] bg-[var(--card)] text-[var(--text)] placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:outline-none transition-colors text-sm"
+                  className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-3.5 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-tint)]"
                 />
                 <input
                   type="tel"
                   value={manualPhone}
                   onChange={(e) => setManualPhone(e.target.value)}
                   placeholder="Phone number (for text)"
-                  className="w-full px-3 py-2.5 rounded-lg border-2 border-[var(--border)] bg-[var(--card)] text-[var(--text)] placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:outline-none transition-colors text-sm"
+                  className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--card)] px-3.5 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-tint)]"
                 />
               </div>
             ) : selectedContact ? (
-              <div className="bg-[var(--card-2)] border border-[var(--border)] rounded-xl p-3 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-bold text-[var(--text)]">{selectedContact.name}</p>
-                  <p className="text-xs text-[var(--text-3)] mt-0.5">
+              <div className="flex items-center justify-between gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-3.5 shadow-sm">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[var(--text)]">{selectedContact.name}</p>
+                  <p className="mt-0.5 truncate text-xs text-[var(--text-2)]">
                     {selectedContact.company}
                     {selectedContact.company && ' · '}
                     {selectedContact.preferredChannel === 'text' ? selectedContact.phone : selectedContact.email}
                   </p>
                 </div>
                 <span
-                  className={`text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full border ${
+                  className={`shrink-0 rounded-md border px-2 py-1 text-[10px] font-bold uppercase tracking-[0.06em] ${
                     selectedContact.preferredChannel === 'both'
                       ? 'bg-[var(--accent-tint)] text-[var(--accent)] border-[var(--accent-tint-2)]'
                       : selectedContact.preferredChannel === 'text'
@@ -210,14 +217,14 @@ export function SendModal({ items, projectAddress, onClose }: SendModalProps) {
                 </span>
               </div>
             ) : (
-              <div className="bg-[var(--card-2)] border border-[var(--border)] rounded-xl p-3">
+              <div className="rounded-[14px] border border-[var(--border)] bg-[var(--bg)] p-3.5">
                 <p className="text-sm text-[var(--text-2)]">No contact matched for "{selectedTrade}"</p>
-                <p className="text-xs text-[var(--text-3)] mt-1">Pick a contact below or choose "Someone else" to enter a recipient.</p>
+                <p className="mt-1 text-xs text-[var(--text-2)]">Pick a contact below or choose "Someone else" to enter a recipient.</p>
               </div>
             )}
 
             <select
-              className="mt-2 w-full px-3 py-2.5 rounded-lg border-2 border-[var(--border)] bg-[var(--card-2)] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none transition-colors text-sm"
+              className="mt-2 min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-tint)]"
               value={manualMode ? '__manual__' : selectedContact?.id || ''}
               onChange={(e) => {
                 if (e.target.value === '__manual__') {
@@ -240,16 +247,16 @@ export function SendModal({ items, projectAddress, onClose }: SendModalProps) {
           </div>
 
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.15em] text-[var(--text-3)] mb-2">
+            <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
               Preview <span className="font-mono">({tradeItems.length})</span>
             </div>
-            <pre className="bg-[var(--card-2)] border border-[var(--border)] rounded-xl p-3 text-xs text-[var(--text-2)] whitespace-pre-wrap max-h-48 overflow-y-auto font-mono leading-relaxed">
+            <pre className="max-h-52 overflow-y-auto whitespace-pre-wrap rounded-[14px] border border-[var(--border)] bg-[var(--bg)] p-3.5 font-mono text-xs leading-relaxed text-[var(--text-2)]">
               {preview}
             </pre>
           </div>
         </div>
 
-        <div className="p-5 pt-3 border-t border-[var(--border)] space-y-2">
+        <div className="space-y-2 border-t border-[var(--border)] bg-[var(--card)] px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 sm:p-5 sm:pt-3">
           <div className="grid grid-cols-2 gap-2">
             <button onClick={handleSendEmail} className="app-btn-primary">
               <Mail size={16} strokeWidth={2.5} />
@@ -261,15 +268,24 @@ export function SendModal({ items, projectAddress, onClose }: SendModalProps) {
             </button>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <button onClick={handleCopy} className="app-btn-ghost text-xs py-2">
+            <button
+              onClick={handleCopy}
+              className="app-btn-ghost min-w-0 flex-col !gap-1 !px-1.5 !py-2 text-xs leading-tight"
+            >
               <Copy size={12} strokeWidth={2.5} />
               Copy
             </button>
-            <button onClick={handleDownload} className="app-btn-ghost text-xs py-2">
+            <button
+              onClick={handleDownload}
+              className="app-btn-ghost min-w-0 flex-col !gap-1 !px-1.5 !py-2 text-xs leading-tight"
+            >
               <Download size={12} strokeWidth={2.5} />
               Download
             </button>
-            <button onClick={handleShare} className="app-btn-ghost text-xs py-2">
+            <button
+              onClick={handleShare}
+              className="app-btn-ghost min-w-0 flex-col !gap-1 !px-1.5 !py-2 text-xs leading-tight"
+            >
               <Share2 size={12} strokeWidth={2.5} />
               Share
             </button>

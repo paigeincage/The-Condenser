@@ -88,21 +88,21 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
     <div className="space-y-4 pb-6">
       {items.length === 0 ? (
         <div className="app-card text-center py-10">
-          <p className="text-sm font-bold text-[var(--text)] mb-1">No items extracted</p>
-          <p className="text-xs text-[var(--text-3)] leading-relaxed">
+          <p className="mb-1 text-base font-semibold text-[var(--text)]">No items extracted</p>
+          <p className="text-xs leading-relaxed text-[var(--text-2)]">
             Claude didn't find any punch items. Upload a different file, or go back and
             add items manually from the project page.
           </p>
         </div>
       ) : (
-        <div className="app-card !p-3 flex items-center justify-between">
+        <div className="app-card flex items-center justify-between !p-3.5">
           <button
             onClick={toggleAll}
-            className="text-xs font-bold uppercase tracking-wider text-[var(--accent)] hover:underline"
+            className="min-h-11 rounded-lg px-2 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-tint)]"
           >
             {items.every((i) => i.selected) ? 'Deselect all' : 'Select all'}
           </button>
-          <span className="text-xs text-[var(--text-3)] font-mono tabular-nums">
+          <span className="font-mono text-xs tabular-nums text-[var(--text-2)]">
             {selectedCount}/{items.length} selected
           </span>
         </div>
@@ -110,11 +110,11 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
 
       {Object.entries(byTrade).map(([trade, group]) => (
         <div key={trade} className="app-card !p-0 overflow-hidden">
-          <div className="px-4 py-3 flex items-center justify-between border-b border-[var(--border)]">
-            <span className="font-display text-sm font-bold uppercase tracking-wider text-[var(--text)]">
+          <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+            <span className="text-sm font-bold text-[var(--text)]">
               {trade}
             </span>
-            <span className="font-mono text-[10px] text-[var(--text-3)] bg-[var(--card-2)] px-2 py-0.5 rounded-full border border-[var(--border)] tabular-nums">
+            <span className="rounded-md bg-[var(--card-2)] px-2 py-1 font-mono text-[10px] tabular-nums text-[var(--text-2)]">
               {group.items.length}
             </span>
           </div>
@@ -133,7 +133,7 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
                   <div className="flex items-start gap-3">
                     <button
                       onClick={() => toggleSelect(globalIndex)}
-                      className={`mt-0.5 w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 transition-colors ${
+                      className={`mt-0.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-lg border-2 transition-colors ${
                         item.selected
                           ? 'bg-[var(--accent)] border-[var(--accent)]'
                           : 'border-[var(--border-2)] hover:border-[var(--accent)]'
@@ -146,7 +146,7 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
                     <div className="flex-1 min-w-0">
                       {isEditing ? (
                         <textarea
-                          className="w-full px-3 py-2 rounded-lg border-2 border-[var(--border)] bg-[var(--card-2)] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none resize-none text-sm"
+                          className="w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[15px] text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-tint)]"
                           rows={2}
                           value={item.text}
                           onChange={(e) => updateItem(globalIndex, { text: e.target.value })}
@@ -154,12 +154,14 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
                           autoFocus
                         />
                       ) : (
-                        <p
-                          className="text-sm font-semibold text-[var(--text)] cursor-pointer hover:text-[var(--accent)]"
+                        <button
+                          type="button"
+                          className="w-full cursor-pointer text-left text-[15px] font-semibold leading-6 text-[var(--text)] hover:text-[var(--accent)]"
                           onClick={() => setEditingId(globalIndex)}
+                          aria-label={`Edit item: ${item.text}`}
                         >
                           {item.text}
-                        </p>
+                        </button>
                       )}
 
                       <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
@@ -180,16 +182,16 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
                           </span>
                         )}
                         {item.location && (
-                          <span className="text-[10px] font-mono uppercase text-[var(--text-3)]">
+                          <span className="font-mono text-[10px] text-[var(--text-2)]">
                             {item.location}
                           </span>
                         )}
-                        <span className="text-[10px] text-[var(--text-4)] font-mono truncate max-w-[100px]">
+                        <span className="max-w-[100px] truncate font-mono text-[10px] text-[var(--text-3)]">
                           {item.fileName}
                         </span>
 
                         <select
-                          className="text-[11px] border border-[var(--border)] rounded px-1.5 py-0.5 text-[var(--text-2)] bg-[var(--card-2)] ml-auto focus:outline-none focus:border-[var(--accent)]"
+                          className="ml-auto min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card-2)] px-2 text-[11px] text-[var(--text-2)] outline-none focus:border-[var(--accent)]"
                           value={item.trade}
                           onChange={(e) => updateItem(globalIndex, { trade: e.target.value })}
                         >
@@ -210,7 +212,7 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
                                   : 'normal';
                             updateItem(globalIndex, { priority: next as ExtractedItem['priority'] });
                           }}
-                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold transition-colors ${
+                          className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold transition-colors ${
                             item.priority === 'hot'
                               ? 'bg-[var(--red)] text-white'
                               : item.priority === 'elevated'
@@ -232,7 +234,10 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
       ))}
 
       {items.length > 0 && (
-        <div className="app-card space-y-2 !p-4">
+        <div
+          className="app-card sticky z-20 space-y-2 !p-3.5 shadow-[0_-8px_24px_rgba(26,26,34,0.08)]"
+          style={{ bottom: 'calc(58px + max(8px, env(safe-area-inset-bottom)) + 10px)' }}
+        >
           <button
             onClick={() => onCommit(items.filter((i) => i.selected))}
             disabled={selectedCount === 0 || loading}

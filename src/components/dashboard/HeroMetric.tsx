@@ -12,35 +12,39 @@ export function HeroMetric({ label, value, sublabel, icon, trend }: Props) {
       ? 'text-[var(--dash-green)]'
       : trend?.direction === 'down'
       ? 'text-[var(--dash-red)]'
-      : 'text-[var(--dash-text-3)]';
+      : 'text-[var(--dash-text-2)]';
   const trendIcon = trend?.direction === 'up' ? '↗' : trend?.direction === 'down' ? '↘' : '→';
 
   return (
-    <div className="dash-card dash-hero group">
-      <div className="flex items-start justify-between mb-4">
-        <div className="text-[11px] font-bold uppercase tracking-[0.15em] text-[var(--dash-text-2)]">
+    <section className="min-w-0 rounded-[14px] border border-[var(--dash-border)] bg-[var(--dash-card)] px-3.5 py-3 shadow-sm lg:px-4 lg:py-3.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 truncate text-[10.5px] font-bold uppercase tracking-[0.06em] text-[var(--dash-text-2)]">
           {label}
         </div>
         {icon && (
-          <div className="w-8 h-8 rounded-lg bg-[var(--dash-card-2)] border border-[var(--dash-border)] flex items-center justify-center text-[var(--dash-cyan)] group-hover:border-[var(--dash-cyan)]/40 transition-colors">
+          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--accent-tint)] text-[var(--accent-soft)] [&_svg]:h-3.5 [&_svg]:w-3.5">
             {icon}
           </div>
         )}
       </div>
 
-      <div className="dash-hero-number text-5xl font-extrabold tabular-nums leading-none text-[var(--dash-text)] transition-all duration-300">
+      <div className="mt-1 font-mono text-[28px] font-semibold leading-none tabular-nums text-[var(--dash-text)] lg:text-[32px]">
         {value}
       </div>
 
-      <div className="flex items-center gap-2 mt-4 min-h-[20px]">
-        {sublabel && <div className="text-xs text-[var(--dash-text-3)] truncate">{sublabel}</div>}
+      <div className="mt-1.5 flex min-h-4 items-center gap-2">
+        {sublabel && (
+          <div className="truncate text-[10.5px] text-[var(--dash-text-2)]">
+            {sublabel}
+          </div>
+        )}
         {trend && (
-          <div className={`text-xs font-bold ${trendColor} flex items-center gap-1 ml-auto shrink-0`}>
+          <div className={`ml-auto flex shrink-0 items-center gap-1 text-[10.5px] font-bold ${trendColor}`}>
             <span>{trendIcon}</span>
             <span>{trend.text}</span>
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }

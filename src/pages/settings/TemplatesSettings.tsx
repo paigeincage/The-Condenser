@@ -13,10 +13,10 @@ const VARS = [
 ];
 
 const INPUT =
-  'w-full px-3 py-2.5 rounded-lg border-2 border-[var(--border)] bg-[var(--card-2)] text-[var(--text)] placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:outline-none transition-colors text-sm';
+  'min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-tint)]';
 
 function Label({ children }: { children: React.ReactNode }) {
-  return <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-3)] mb-1.5">{children}</div>;
+  return <div className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">{children}</div>;
 }
 
 export function TemplatesSettings() {
@@ -46,7 +46,7 @@ export function TemplatesSettings() {
     <div className="pb-8">
       <TopBar title="Message Templates" back />
 
-      <p className="text-sm text-[var(--text-2)] -mt-2 mb-4">
+      <p className="-mt-4 mb-4 text-[13px] leading-5 text-[var(--text-2)]">
         Set how your punch lists read when you send them. These fill in automatically each time.
       </p>
 
@@ -55,7 +55,7 @@ export function TemplatesSettings() {
         {VARS.map((v) => (
           <span key={v.key} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--accent-tint)] border border-[var(--accent-tint-2)] text-xs">
             <code className="font-mono font-bold text-[var(--accent)]">{v.label}</code>
-            <span className="text-[var(--text-3)]">{v.desc}</span>
+            <span className="text-[var(--text-2)]">{v.desc}</span>
           </span>
         ))}
       </div>
@@ -67,7 +67,7 @@ export function TemplatesSettings() {
             <div className="w-9 h-9 rounded-xl bg-[var(--accent-tint)] flex items-center justify-center text-[var(--accent)] shrink-0">
               <Mail size={17} strokeWidth={2} />
             </div>
-            <h2 className="font-display text-base font-extrabold uppercase tracking-tight text-[var(--text)]">Email</h2>
+            <h2 className="text-base font-bold text-[var(--text)]">Email</h2>
           </div>
 
           <div className="space-y-3">
@@ -85,7 +85,7 @@ export function TemplatesSettings() {
             </label>
           </div>
 
-          <div className="mt-4 rounded-xl border-2 border-[var(--border)] overflow-hidden">
+          <div className="mt-4 overflow-hidden rounded-xl border border-[var(--border)]">
             <div className="bg-[var(--card-2)] px-3 py-2 border-b border-[var(--border)] space-y-0.5">
               <div className="text-[11px] text-[var(--text-3)]">To: <span className="text-[var(--text)]">{vars.trade}</span></div>
               <div className="text-[11px] text-[var(--text-3)] truncate">
@@ -102,7 +102,7 @@ export function TemplatesSettings() {
             <div className="w-9 h-9 rounded-xl bg-[var(--accent-tint)] flex items-center justify-center text-[var(--accent)] shrink-0">
               <MessageSquare size={17} strokeWidth={2} />
             </div>
-            <h2 className="font-display text-base font-extrabold uppercase tracking-tight text-[var(--text)]">Text Message</h2>
+            <h2 className="text-base font-bold text-[var(--text)]">Text message</h2>
           </div>
 
           <div className="space-y-3">
@@ -116,7 +116,7 @@ export function TemplatesSettings() {
             </label>
           </div>
 
-          <div className="mt-4 rounded-xl border-2 border-[var(--border)] bg-[var(--card-2)] p-3">
+          <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--card-2)] p-3">
             <div className="flex justify-end">
               <div className="max-w-[88%] bg-[var(--accent)] text-white rounded-2xl rounded-br-md px-3.5 py-2.5">
                 <pre className="text-[13px] whitespace-pre-wrap font-sans leading-relaxed">{textBody}</pre>

@@ -502,7 +502,7 @@ export function ProjectPlaybook() {
         <div className="mt-5 h-3 overflow-hidden rounded-full border border-[var(--border)] bg-[var(--card)]"><div className="h-full rounded-full bg-gradient-to-r from-[var(--accent-deep)] to-[var(--accent)] transition-[width] duration-500" style={{ width: `${Math.min(100, Math.max(0, summary.percent))}%` }} /></div>
       </section>
 
-      <nav className="sticky top-0 z-20 -mx-5 mt-5 border-y border-[var(--border)] bg-[var(--bg)]/95 px-5 py-3 backdrop-blur sm:static sm:mx-0 sm:rounded-2xl sm:border-2 sm:bg-[var(--card)]" aria-label="Build plan views">
+      <nav className="sticky top-0 z-20 -mx-[var(--shell-gutter)] mt-5 border-y border-[var(--border)] bg-[var(--bg)]/95 px-[var(--shell-gutter)] py-3 backdrop-blur sm:static sm:mx-0 sm:rounded-2xl sm:border-2 sm:bg-[var(--card)] sm:px-5" aria-label="Build plan views">
         <div className="flex gap-2 overflow-x-auto no-scrollbar">{tabs.map((tab) => <button key={tab.key} type="button" onClick={() => setActiveTab(tab.key)} aria-current={activeTab === tab.key ? 'page' : undefined} className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border-2 px-4 text-xs font-extrabold uppercase tracking-wider transition ${activeTab === tab.key ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-[var(--border)] bg-[var(--card-2)] text-[var(--text-2)] hover:border-[var(--accent)]'}`}>{tab.label}<span className={`font-mono ${activeTab === tab.key ? 'text-white/75' : 'text-[var(--text-3)]'}`}>{tab.count}</span></button>)}</div>
       </nav>
 
