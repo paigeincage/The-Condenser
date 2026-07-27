@@ -26,6 +26,7 @@ interface ExtractionReviewProps {
 
 export function ExtractionReview({ items, onItemsChange, onCommit, loading }: ExtractionReviewProps) {
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [activeTrade, setActiveTrade] = useState('all');
 
   const toggleSelect = (index: number) => {
     onItemsChange(items.map((item, i) => (i === index ? { ...item, selected: !item.selected } : item)));
@@ -52,6 +53,13 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
     },
     {}
   );
+  const tradeEntries = Object.entries(byTrade);
+  const effectiveActiveTrade =
+    activeTrade === 'all' || byTrade[activeTrade] ? activeTrade : 'all';
+  const visibleTradeEntries =
+    effectiveActiveTrade === 'all'
+      ? tradeEntries
+      : tradeEntries.filter(([trade]) => trade === effectiveActiveTrade);
 
   const copyList = () => {
     const selected = items.filter((i) => i.selected);
@@ -108,13 +116,49 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
         </div>
       )}
 
-      {Object.entries(byTrade).map(([trade, group]) => (
+      {items.length > 0 && (
+        <div
+          className="flex gap-2 overflow-x-auto pb-1"
+          role="group"
+          aria-label="Filter extracted items by trade"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTrade('all')}
+            aria-pressed={effectiveActiveTrade === 'all'}
+            className={`min-h-10 shrink-0 rounded-full border px-3.5 text-xs font-semibold ${
+              effectiveActiveTrade === 'all'
+                ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                : 'border-[var(--border)] bg-[var(--card)] text-[var(--text-2)]'
+            }`}
+          >
+            All {items.length}
+          </button>
+          {tradeEntries.map(([trade, group]) => (
+            <button
+              key={trade}
+              type="button"
+              onClick={() => setActiveTrade(trade)}
+              aria-pressed={effectiveActiveTrade === trade}
+              className={`min-h-10 shrink-0 rounded-full border px-3.5 text-xs font-semibold ${
+                effectiveActiveTrade === trade
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                  : 'border-[var(--border)] bg-[var(--card)] text-[var(--text-2)]'
+              }`}
+            >
+              {trade} {group.items.length}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {visibleTradeEntries.map(([trade, group]) => (
         <div key={trade} className="app-card !p-0 overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
             <span className="text-sm font-bold text-[var(--text)]">
               {trade}
             </span>
-            <span className="rounded-md bg-[var(--card-2)] px-2 py-1 font-mono text-[10px] tabular-nums text-[var(--text-2)]">
+            <span className="rounded-md bg-[var(--card-2)] px-2 py-1 font-mono text-[0.625rem] tabular-nums text-[var(--text-2)]">
               {group.items.length}
             </span>
           </div>
@@ -146,7 +190,7 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
                     <div className="flex-1 min-w-0">
                       {isEditing ? (
                         <textarea
-                          className="w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[15px] text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-tint)]"
+                          className="w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-[0.9375rem] text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-tint)]"
                           rows={2}
                           value={item.text}
                           onChange={(e) => updateItem(globalIndex, { text: e.target.value })}
@@ -156,7 +200,7 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
                       ) : (
                         <button
                           type="button"
-                          className="w-full cursor-pointer text-left text-[15px] font-semibold leading-6 text-[var(--text)] hover:text-[var(--accent)]"
+                          className="w-full cursor-pointer text-left text-[0.9375rem] font-semibold leading-6 text-[var(--text)] hover:text-[var(--accent)]"
                           onClick={() => setEditingId(globalIndex)}
                           aria-label={`Edit item: ${item.text}`}
                         >
@@ -167,7 +211,7 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
                       <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                         {item.priority !== 'normal' && (
                           <span
-                            className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                            className={`text-[0.625rem] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                               item.priority === 'hot'
                                 ? 'bg-[var(--red)]/10 text-[var(--red)] border-[var(--red)]/30'
                                 : 'bg-[var(--amber)]/10 text-[var(--amber)] border-[var(--amber)]/30'
@@ -177,21 +221,21 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
                           </span>
                         )}
                         {item.repaired && (
-                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--green)]/10 text-[var(--green)] border border-[var(--green)]/30">
+                          <span className="text-[0.625rem] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--green)]/10 text-[var(--green)] border border-[var(--green)]/30">
                             repaired
                           </span>
                         )}
                         {item.location && (
-                          <span className="font-mono text-[10px] text-[var(--text-2)]">
+                          <span className="font-mono text-[0.625rem] text-[var(--text-2)]">
                             {item.location}
                           </span>
                         )}
-                        <span className="max-w-[100px] truncate font-mono text-[10px] text-[var(--text-3)]">
+                        <span className="max-w-[100px] truncate font-mono text-[0.625rem] text-[var(--text-3)]">
                           {item.fileName}
                         </span>
 
                         <select
-                          className="ml-auto min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card-2)] px-2 text-[11px] text-[var(--text-2)] outline-none focus:border-[var(--accent)]"
+                          className="ml-auto min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card-2)] px-2 text-[0.6875rem] text-[var(--text-2)] outline-none focus:border-[var(--accent)]"
                           value={item.trade}
                           onChange={(e) => updateItem(globalIndex, { trade: e.target.value })}
                         >

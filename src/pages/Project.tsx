@@ -1,9 +1,9 @@
 import { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Send, Plus, X, AlertCircle, FileText, Check, Mic, Camera,
+  ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Send, Plus, X, FileText, Check, Mic, Camera,
   Loader2, Search, MapPin, Zap, Pencil, Copy, Trash2, SlidersHorizontal, Settings, ListPlus,
-  ClipboardList,
+  ClipboardList, MoreHorizontal, Clock3, CheckSquare2, Square,
 } from 'lucide-react';
 import { getProject, updateProject } from '../api/projects';
 import { updateItem, deleteItem, createItemsBulk, saveTradeSteps } from '../api/items';
@@ -12,9 +12,10 @@ import { ThemeToggle } from '../components/layout/ThemeToggle';
 import { SendModal } from '../components/send/SendModal';
 import { PhotoAttachments } from '../components/items/PhotoAttachments';
 import { VoiceCapture } from '../components/voice/VoiceCapture';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useUI } from '../stores/ui';
 import { BUILD_STAGES } from '../types';
-import type { Project as ProjectType, PunchItem, Contact } from '../types';
+import type { Project as ProjectType, PunchItem, Contact, TradeStep } from '../types';
 
 const TRADES = [
   'Painting & Touch-Up', 'Trim / Baseboard / Caulk', 'Stairs / Flooring', 'Plumbing',
@@ -52,6 +53,7 @@ export function Project() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [detailItemId, setDetailItemId] = useState<string | null>(null);
   const [editingItem, setEditingItem] = useState<PunchItem | null>(null);
   const [stepsItem, setStepsItem] = useState<PunchItem | null>(null);
   const [showSend, setShowSend] = useState(false);
@@ -77,7 +79,10 @@ export function Project() {
         e.preventDefault();
         searchRef.current?.focus();
       }
-      if (e.key === 'Escape') setFiltersOpen(false);
+      if (e.key === 'Escape') {
+        setFiltersOpen(false);
+        setDetailItemId(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -93,6 +98,9 @@ export function Project() {
     );
 
   const allItems = project.items || [];
+  const detailItem = detailItemId
+    ? allItems.find((item) => item.id === detailItemId) ?? null
+    : null;
 
   const statusCounts = {
     all: allItems.length,
@@ -291,7 +299,7 @@ export function Project() {
             <ChevronLeft size={19} strokeWidth={2.2} />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[17px] font-bold leading-tight tracking-[-0.01em] text-[var(--text)]">
+            <h1 className="truncate text-[1.0625rem] font-bold leading-tight tracking-[-0.01em] text-[var(--text)]">
               {project.lot
                 ? `Lot ${project.lot}${project.community ? ` · ${project.community}` : ''}`
                 : project.address}
@@ -333,12 +341,12 @@ export function Project() {
         >
           <div className="p-4">
             <div className="flex items-baseline justify-between gap-3">
-              <div className="font-mono text-[22px] font-semibold leading-none tabular-nums text-[var(--text)]">
+              <div className="font-mono text-[1.375rem] font-semibold leading-none tabular-nums text-[var(--text)]">
                 {statusCounts.done}
-                <span className="text-[15px] text-[var(--text-3)]">/{allItems.length}</span>
+                <span className="text-[0.9375rem] text-[var(--text-3)]">/{allItems.length}</span>
                 <span className="ml-2 font-sans text-xs font-medium text-[var(--text-3)]">complete</span>
               </div>
-              <div className="font-mono text-[13px] font-semibold tabular-nums text-[var(--accent)]">
+              <div className="font-mono text-[0.8125rem] font-semibold tabular-nums text-[var(--accent)]">
                 {completionPct}%
               </div>
             </div>
@@ -359,7 +367,7 @@ export function Project() {
               }`}
             >
               <span className="block font-mono text-sm font-semibold tabular-nums text-[var(--red)]">{priorityCount}</span>
-              <span className="block text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--text-3)]">Priority</span>
+              <span className="block text-[0.625rem] font-bold uppercase tracking-[0.06em] text-[var(--text-3)]">Priority</span>
             </button>
             <button
               type="button"
@@ -370,7 +378,7 @@ export function Project() {
               }`}
             >
               <span className="block font-mono text-sm font-semibold tabular-nums text-[var(--amber)]">{statusCounts.wip}</span>
-              <span className="block text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--text-3)]">In progress</span>
+              <span className="block text-[0.625rem] font-bold uppercase tracking-[0.06em] text-[var(--text-3)]">In progress</span>
             </button>
             <button
               type="button"
@@ -381,16 +389,16 @@ export function Project() {
               }`}
             >
               <span className="block font-mono text-sm font-semibold tabular-nums text-[var(--green)]">{statusCounts.done}</span>
-              <span className="block text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--text-3)]">Done</span>
+              <span className="block text-[0.625rem] font-bold uppercase tracking-[0.06em] text-[var(--text-3)]">Done</span>
             </button>
           </div>
         </section>
       )}
 
       {/* Build stage + schedule — feeds the dashboard. */}
-      <div className="mb-3 grid grid-cols-2 gap-2 rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-3 sm:grid-cols-3">
+      <div className="project-schedule-grid mb-3 grid grid-cols-2 gap-2 rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-3 sm:grid-cols-3">
         <label className="col-span-2 block sm:col-span-1">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">Build stage</span>
+          <span className="mb-1 block text-[0.625rem] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">Build stage</span>
           <span className="relative block">
             <select
               value={project.stage}
@@ -410,7 +418,7 @@ export function Project() {
           </span>
         </label>
         <label className="block">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">Start</span>
+          <span className="mb-1 block text-[0.625rem] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">Start</span>
           <input
             type="date"
             value={project.startDate ?? ''}
@@ -419,7 +427,7 @@ export function Project() {
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">Target</span>
+          <span className="mb-1 block text-[0.625rem] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">Target</span>
           <input
             type="date"
             value={project.targetDate ?? ''}
@@ -439,7 +447,7 @@ export function Project() {
           <ClipboardList size={20} strokeWidth={2.2} />
         </span>
         <span className="min-w-0 flex-1">
-          <strong className="block text-[15px] font-bold text-[var(--text)]">Build plan</strong>
+          <strong className="block text-[0.9375rem] font-bold text-[var(--text)]">Build plan</strong>
           <span className="mt-0.5 block truncate text-xs text-[var(--text-3)]">
             89-day playbook, dependencies, and field evidence
           </span>
@@ -485,7 +493,7 @@ export function Project() {
           >
             <SlidersHorizontal size={17} strokeWidth={2.3} />
             {activeFilterCount > 0 && (
-              <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-[var(--accent)] px-1 font-mono text-[9px] font-bold text-white">
+              <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-[var(--accent)] px-1 font-mono text-[0.5625rem] font-bold text-white">
                 {activeFilterCount}
               </span>
             )}
@@ -496,7 +504,7 @@ export function Project() {
               <div className="fixed inset-0 z-10" onClick={() => setFiltersOpen(false)} />
               <div className="absolute right-0 top-[calc(100%+8px)] z-20 w-[320px] max-w-[calc(100vw-32px)] rounded-[16px] border border-[var(--border-2)] bg-[var(--card)] p-4 shadow-2xl animate-fade-up">
                 <div className="mb-4">
-                  <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">Status</div>
+                  <div className="mb-2 text-[0.625rem] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">Status</div>
                   <div className="flex flex-wrap gap-2">
                     {([
                       ['all', 'All', statusCounts.all],
@@ -521,7 +529,7 @@ export function Project() {
                   </div>
                 </div>
                 <div className="mb-4">
-                  <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">Source</div>
+                  <div className="mb-2 text-[0.625rem] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">Source</div>
                   <div className="flex flex-wrap gap-2">
                     {([
                       ['all', 'All', sourceCounts.all],
@@ -666,7 +674,7 @@ export function Project() {
                 >
                   <span className="flex min-h-16 items-center gap-3 px-3.5 py-3">
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] font-bold text-[var(--text)]">{key}</span>
+                      <span className="block truncate text-[0.9375rem] font-bold text-[var(--text)]">{key}</span>
                       <span className="mt-0.5 block text-xs text-[var(--text-3)]">
                         {doneCount} of {groupItems.length} complete
                       </span>
@@ -700,6 +708,7 @@ export function Project() {
                         onTogglePriority={() => togglePriority(item)}
                         onCopy={() => copyItem(item)}
                         onSend={() => openSend([item])}
+                        onOpenDetail={() => setDetailItemId(item.id)}
                         onEdit={() => setEditingItem({ ...item })}
                         onDelete={() => handleDelete(item)}
                         onTradeSteps={() => setStepsItem(item)}
@@ -794,6 +803,35 @@ export function Project() {
         <VoiceCapture projectId={project.id} onClose={() => setShowVoice(false)} onCommitted={load} />
       )}
 
+      {detailItem && (
+        <ItemDetailSheet
+          item={detailItem}
+          project={project}
+          itemNumber={Math.max(1, allItems.findIndex((item) => item.id === detailItem.id) + 1)}
+          itemCount={allItems.length}
+          onClose={() => setDetailItemId(null)}
+          onEdit={() => {
+            setDetailItemId(null);
+            setEditingItem({ ...detailItem });
+          }}
+          onTradeSteps={() => {
+            setDetailItemId(null);
+            setStepsItem(detailItem);
+          }}
+          onCycleStatus={() => cycleStatus(detailItem)}
+          onTogglePriority={() => togglePriority(detailItem)}
+          onCopy={() => copyItem(detailItem)}
+          onSend={() => {
+            setDetailItemId(null);
+            openSend([detailItem]);
+          }}
+          onDelete={() => {
+            setDetailItemId(null);
+            void handleDelete(detailItem);
+          }}
+        />
+      )}
+
       {editingItem && (
         <EditItemModal
           item={editingItem}
@@ -818,9 +856,17 @@ export function Project() {
   );
 }
 
+function formatCompactDate(value: string | null | undefined): string {
+  if (!value) return '';
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value;
+  const parsed = new Date(normalized);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
 function PunchItemRow({
   item, projectId, selected, onToggleSelect, onCycleStatus, onTogglePriority,
-  onCopy, onSend, onEdit, onDelete, onTradeSteps,
+  onCopy, onSend, onOpenDetail, onEdit, onDelete, onTradeSteps,
 }: {
   item: PunchItem;
   projectId: string;
@@ -830,18 +876,18 @@ function PunchItemRow({
   onTogglePriority: () => void;
   onCopy: () => void;
   onSend: () => void;
+  onOpenDetail: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onTradeSteps: () => void;
 }) {
+  const [actionsOpen, setActionsOpen] = useState(false);
   const done = item.status === 'done';
   const wip = item.status === 'wip';
-  const source = sourceLabel(item.source);
-  const steps = (item.tradeSteps ?? []).slice().sort((a, b) => a.sequence - b.sequence);
 
   return (
     <article
-      className={`rounded-[14px] border bg-[var(--card)] shadow-[0_1px_3px_rgba(0,0,0,0.06)] transition-colors ${
+      className={`rounded-[14px] border bg-[var(--card)] shadow-[var(--shadow-card)] transition-colors ${
         selected
           ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
           : item.priority === 'hot'
@@ -851,181 +897,240 @@ function PunchItemRow({
     >
       <div className="p-3.5 sm:p-4">
         <div className="flex items-start gap-2.5">
-          {/* Multi-select remains separate from the item's work status. */}
-          <label
-            className={`grid h-11 w-11 shrink-0 cursor-pointer place-items-center rounded-[11px] border transition-colors ${
-              selected
-                ? 'border-[var(--accent)] bg-[var(--accent-tint)]'
-                : 'border-[var(--border)] bg-[var(--card-2)] hover:border-[var(--border-2)]'
-            }`}
-          >
-            <input
-              type="checkbox"
-              checked={selected}
-              onChange={onToggleSelect}
-              aria-label={`Select ${item.text}`}
-              className="h-5 w-5 cursor-pointer rounded accent-[var(--accent)]"
-            />
-          </label>
-
           <button
             type="button"
             onClick={onCycleStatus}
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-[11px] border-2 transition-colors ${
-              done
-                ? 'border-[var(--green)] bg-[var(--green)] text-white'
-                : wip
-                  ? 'border-[var(--amber)] bg-[var(--amber)]/10 text-[var(--amber)]'
-                  : 'border-[var(--border-2)] bg-[var(--card)] text-[var(--text-3)] hover:border-[var(--accent)]'
-            }`}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] transition-colors hover:bg-[var(--card-2)]"
             aria-label={`Status: ${item.status}. Activate to cycle status.`}
           >
-            {done ? (
-              <Check size={18} strokeWidth={3} />
-            ) : wip ? (
-              <span className="h-2.5 w-2.5 rounded-full bg-[var(--amber)]" />
-            ) : (
-              <span className="h-4 w-4 rounded-[5px] border-2 border-current" />
-            )}
+            <span
+              className={`grid h-[26px] w-[26px] place-items-center rounded-[8px] border-2 transition-colors ${
+                done
+                  ? 'border-[var(--green)] bg-[var(--green)] text-white'
+                  : wip
+                    ? 'border-[var(--amber)] bg-[var(--status-wip-bg)] text-[var(--amber)]'
+                    : 'border-[var(--border-2)] bg-[var(--card)] text-[var(--text-3)]'
+              }`}
+            >
+              {done ? (
+                <Check size={14} strokeWidth={3} />
+              ) : wip ? (
+                <span className="h-2 w-2 rounded-full bg-[var(--amber)]" />
+              ) : null}
+            </span>
           </button>
 
-          <div className="min-w-0 flex-1">
-            <button type="button" onClick={onEdit} className="block min-h-11 w-full text-left">
-              <span
-                className={`block break-words text-[16px] font-semibold leading-[1.4] ${
-                  done ? 'text-[var(--text-3)] line-through' : 'text-[var(--text)]'
-                }`}
-              >
-                {item.text}
-              </span>
+          <button
+            type="button"
+            onClick={onOpenDetail}
+            className="min-h-11 min-w-0 flex-1 text-left"
+            aria-label={`Open details for ${item.text}`}
+          >
+            <span
+              className={`block break-words text-[1rem] font-semibold leading-[1.4] ${
+                done ? 'text-[var(--text-3)] line-through' : 'text-[var(--text)]'
+              }`}
+            >
+              {item.text}
+            </span>
+            <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.78125rem] font-medium text-[var(--text-2)]">
               {item.location && (
-                <span className="mt-1 flex items-center gap-1 text-[12.5px] font-medium text-[var(--text-3)]">
+                <>
                   <MapPin size={13} strokeWidth={2} className="shrink-0" />
                   <span className="truncate">{item.location}</span>
-                </span>
+                </>
               )}
-            </button>
-
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {item.priority === 'hot' && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-[var(--red)]/10 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--red)]">
-                  <Zap size={10} strokeWidth={2.5} />
-                  Priority
-                </span>
+                <span className="font-semibold text-[var(--red)]">priority</span>
               )}
               {item.priority === 'elevated' && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-[var(--amber)]/10 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--amber)]">
-                  <AlertCircle size={10} strokeWidth={2.5} />
-                  Elevated
-                </span>
+                <span className="font-semibold text-[var(--amber)]">elevated</span>
               )}
-              {wip && (
-                <span className="rounded-md bg-[var(--amber)]/10 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--amber)]">
-                  In progress
-                </span>
-              )}
-              {source && (
-                <span className="rounded-md bg-[var(--card-3)] px-2 py-1 text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--text-2)]">
-                  {source}
-                </span>
-              )}
-            </div>
+            </span>
+          </button>
 
-            <button
-              type="button"
-              onClick={onEdit}
-              className={`mt-2 flex h-11 w-full items-center justify-between gap-2 rounded-[10px] border px-3 text-left text-xs font-semibold transition-colors ${
-                item.assignee
-                  ? 'border-[var(--green)]/30 bg-[var(--green)]/10 text-[var(--green)]'
-                  : 'border-[var(--border)] bg-[var(--card-2)] text-[var(--text-2)] hover:border-[var(--border-2)]'
-              }`}
-              aria-label={item.assignee ? `Assigned to ${item.assignee}. Edit assignment.` : 'Assign to a trade partner'}
-            >
-              <span className="truncate">{item.assignee || 'Assign to trade partner'}</span>
-              <ChevronDown size={14} strokeWidth={2.2} className="shrink-0" />
-            </button>
+          <div className="punch-item-photo h-11 w-11 shrink-0 overflow-hidden rounded-lg">
+            <PhotoAttachments itemId={item.id} projectId={projectId} compact />
           </div>
         </div>
 
-        <div className="no-scrollbar mt-3 overflow-x-auto">
-          <PhotoAttachments itemId={item.id} projectId={projectId} compact />
-        </div>
+        <SequenceChip item={item} onEdit={onTradeSteps} />
 
-        {/* Sequence chip — derived only from persisted trade-step data. */}
-        <button
-          type="button"
-          onClick={onTradeSteps}
-          className={`mt-3 flex min-h-11 w-full items-center gap-2 rounded-[10px] border px-3 py-2 text-left transition-colors ${
-            steps.length > 0
-              ? 'border-[var(--accent-tint-2)] bg-[var(--accent-tint)] hover:border-[var(--accent-glow)]'
-              : 'border-dashed border-[var(--border-2)] text-[var(--text-2)] hover:border-[var(--accent)] hover:text-[var(--accent)]'
-          }`}
-        >
-          {steps.length > 0 ? (
-            <>
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--accent)] font-mono text-[11px] font-bold text-white">
-                {steps.length}
+        <div className="relative mt-2 border-t border-[var(--divider)] pt-1">
+          <button
+            type="button"
+            onClick={() => setActionsOpen((open) => !open)}
+            aria-expanded={actionsOpen}
+            className="flex min-h-11 w-full items-center justify-end gap-2 rounded-[10px] px-2 text-xs font-semibold text-[var(--text-2)] transition-colors hover:bg-[var(--card-2)] hover:text-[var(--text)]"
+          >
+            {selected ? (
+              <span className="mr-auto inline-flex items-center gap-1.5 text-[var(--accent)]">
+                <CheckSquare2 size={15} strokeWidth={2.2} />
+                Selected
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[10px] font-bold uppercase tracking-[0.07em] text-[var(--accent)]">
-                  Trade steps · {item.trade}
-                </span>
-                <span className="mt-0.5 block truncate text-xs font-semibold text-[var(--text)]">
-                  {steps[0]?.note}
-                  {steps.length > 1 ? ` · +${steps.length - 1} next` : ''}
-                </span>
-              </span>
-              <ChevronRight size={16} strokeWidth={2.2} className="shrink-0 text-[var(--accent)]" />
-            </>
-          ) : (
-            <>
-              <ListPlus size={16} strokeWidth={2.3} className="shrink-0" />
-              <span className="flex-1 text-center text-xs font-semibold">Add trade sequence</span>
-            </>
+            ) : null}
+            More actions
+            <ChevronDown
+              size={14}
+              strokeWidth={2.2}
+              className={`transition-transform ${actionsOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+          {actionsOpen && (
+            <div className="grid grid-cols-3 gap-1 rounded-[12px] border border-[var(--border)] bg-[var(--card-2)] p-1.5 animate-fade-up">
+              <CardAction
+                icon={selected ? CheckSquare2 : Square}
+                label={selected ? 'Deselect' : 'Select'}
+                onClick={onToggleSelect}
+                pressed={selected}
+              />
+              <CardAction
+                icon={Zap}
+                label={item.priority === 'hot' ? 'Unflag' : 'Priority'}
+                onClick={onTogglePriority}
+                accent={item.priority !== 'hot'}
+              />
+              <CardAction icon={Pencil} label="Edit" onClick={onEdit} />
+              <CardAction icon={Copy} label="Copy" onClick={onCopy} />
+              <CardAction icon={Send} label="Send" onClick={onSend} accent />
+              <CardAction icon={Trash2} label="Delete" onClick={onDelete} danger />
+            </div>
           )}
-        </button>
-
-        <div className="mt-2 flex items-center justify-end gap-1 border-t border-[var(--border)] pt-2 text-[var(--text-3)]">
-          <ItemAction
-            icon={Zap}
-            label={item.priority === 'hot' ? 'Remove priority' : 'Mark priority'}
-            onClick={onTogglePriority}
-            accent={item.priority !== 'hot'}
-          />
-          <ItemAction icon={Pencil} label="Edit item" onClick={onEdit} />
-          <ItemAction icon={Copy} label="Copy item" onClick={onCopy} />
-          <ItemAction icon={Send} label="Send item" onClick={onSend} accent />
-          <ItemAction icon={Trash2} label="Delete item" onClick={onDelete} danger />
         </div>
       </div>
     </article>
   );
 }
 
-function ItemAction({
-  icon: Icon, label, onClick, accent, danger,
+function SequenceChip({ item, onEdit }: { item: PunchItem; onEdit: () => void }) {
+  const steps = (item.tradeSteps ?? []).slice().sort((a, b) => a.sequence - b.sequence);
+  if (steps.length === 0) {
+    return (
+      <div className="mt-3 border-t border-[var(--divider)] pt-2.5">
+        <button
+          type="button"
+          onClick={onEdit}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-[var(--border-2)] px-3 text-[0.78125rem] font-semibold text-[var(--text-2)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+        >
+          <ListPlus size={15} strokeWidth={2.2} />
+          Add trade sequence
+        </button>
+      </div>
+    );
+  }
+
+  const firstOpenIndex = steps.findIndex((step) => step.status !== 'done');
+  const currentIndex = firstOpenIndex === -1 ? steps.length - 1 : firstOpenIndex;
+  const current = steps[currentIndex]!;
+  const next = steps[currentIndex + 1];
+  const allDone = firstOpenIndex === -1;
+  const isActive = current.status === 'active';
+  const statusText = allDone
+    ? 'complete'
+    : isActive
+      ? 'active'
+      : current.status === 'waiting'
+        ? 'waiting'
+        : current.status;
+  const dueLabel = current.dueDate ? formatCompactDate(current.dueDate) : '';
+
+  return (
+    <div className="mt-3 flex items-center gap-2 border-t border-[var(--divider)] pt-2.5">
+      <button
+        type="button"
+        onClick={onEdit}
+        aria-label={`Edit ${steps.length}-step trade sequence`}
+        className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[10px] border px-3 py-1.5 text-left transition-colors ${
+          allDone
+            ? 'border-[var(--status-done-bg)] bg-[var(--status-done-bg)]'
+            : 'border-[var(--accent-tint-2)] bg-[var(--accent-tint)] hover:border-[var(--accent-glow)]'
+        }`}
+      >
+        <span
+          className={`grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full font-mono text-[0.65625rem] font-bold ${
+            allDone
+              ? 'bg-[var(--green)] text-white'
+              : isActive
+                ? 'bg-[var(--accent)] text-white'
+                : 'border-2 border-[var(--border-2)] bg-[var(--card)] text-[var(--text-2)]'
+          }`}
+        >
+          {allDone ? <Check size={11} strokeWidth={3} /> : currentIndex + 1}
+        </span>
+        <span className="min-w-0 shrink">
+          <span className="block truncate text-xs font-bold text-[var(--text)]">
+            {current.trade || item.trade}
+          </span>
+          <span
+            className={`block truncate text-[0.6875rem] font-semibold ${
+              allDone
+                ? 'text-[var(--green)]'
+                : isActive
+                  ? 'text-[var(--accent)]'
+                  : 'text-[var(--status-queued)]'
+            }`}
+          >
+            {dueLabel || statusText}
+          </span>
+        </span>
+        {next && (
+          <>
+            <ChevronRight size={13} strokeWidth={2} className="shrink-0 text-[var(--text-3)]" />
+            <span className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full border-2 border-[var(--border-2)] bg-[var(--card)] font-mono text-[0.65625rem] font-bold text-[var(--text-2)]">
+              {currentIndex + 2}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-xs font-bold text-[var(--text-2)]">
+                {next.trade || item.trade}
+              </span>
+              <span className="block truncate text-[0.6875rem] font-semibold text-[var(--text-3)]">
+                {next.dueDate ? formatCompactDate(next.dueDate) : next.status}
+              </span>
+            </span>
+          </>
+        )}
+        {!next && !allDone && steps.length > 1 && (
+          <span className="ml-auto shrink-0 text-[0.6875rem] font-semibold text-[var(--text-3)]">
+            {currentIndex + 1}/{steps.length}
+          </span>
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={onEdit}
+        className="min-h-11 shrink-0 rounded-[10px] px-1.5 text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent-tint)]"
+      >
+        Edit
+      </button>
+    </div>
+  );
+}
+
+function CardAction({
+  icon: Icon, label, onClick, accent, danger, pressed,
 }: {
   icon: typeof Pencil;
   label: string;
   onClick: () => void;
   accent?: boolean;
   danger?: boolean;
+  pressed?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={label}
-      title={label}
-      className={`grid h-11 w-11 shrink-0 place-items-center rounded-[10px] transition-colors ${
-        accent
-          ? 'text-[var(--accent)] hover:bg-[var(--accent-tint)]'
-          : danger
-            ? 'hover:bg-[var(--red)]/10 hover:text-[var(--red)]'
-            : 'hover:bg-[var(--card-2)] hover:text-[var(--text)]'
+      aria-pressed={pressed}
+      className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-[9px] px-1 text-[0.65625rem] font-semibold transition-colors ${
+        danger
+          ? 'text-[var(--red)] hover:bg-[var(--status-danger-bg)]'
+          : accent || pressed
+            ? 'text-[var(--accent)] hover:bg-[var(--accent-tint)]'
+            : 'text-[var(--text-2)] hover:bg-[var(--card)] hover:text-[var(--text)]'
       }`}
     >
       <Icon size={16} strokeWidth={2.2} />
+      <span className="truncate">{label}</span>
     </button>
   );
 }
@@ -1050,7 +1155,7 @@ function FilesCollapse({
             <FileText size={14} strokeWidth={2} />
           </span>
           <span className="text-xs font-bold text-[var(--text-2)]">Uploaded files</span>
-          <span className="rounded-full bg-[var(--card-2)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-3)]">
+          <span className="rounded-full bg-[var(--card-2)] px-2 py-0.5 font-mono text-[0.625rem] text-[var(--text-3)]">
             {files.length}
           </span>
         </div>
@@ -1062,14 +1167,14 @@ function FilesCollapse({
             <div key={f.id} className="flex min-h-14 items-center justify-between rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-3 shadow-sm">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-semibold text-[var(--text)]">{f.originalName}</p>
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-3)]">
+                <p className="font-mono text-[0.625rem] uppercase tracking-wider text-[var(--text-3)]">
                   {(f.sizeBytes / 1024).toFixed(0)} KB
                   {f.pageCount ? ` · ${f.pageCount}P` : ''}
                   {f.extractedItemCount ? ` · ${f.extractedItemCount} ITEMS` : ''}
                 </p>
               </div>
               <span
-                className={`ml-2 shrink-0 rounded-md border px-2 py-1 text-[9px] font-bold uppercase tracking-wider ${
+                className={`ml-2 shrink-0 rounded-md border px-2 py-1 text-[0.5625rem] font-bold uppercase tracking-wider ${
                   f.extractionStatus === 'done'
                     ? 'bg-[var(--green)]/10 text-[var(--green)] border-[var(--green)]/30'
                     : f.extractionStatus === 'processing'
@@ -1089,6 +1194,321 @@ function FilesCollapse({
   );
 }
 
+function ItemDetailSheet({
+  item,
+  project,
+  itemNumber,
+  itemCount,
+  onClose,
+  onEdit,
+  onTradeSteps,
+  onCycleStatus,
+  onTogglePriority,
+  onCopy,
+  onSend,
+  onDelete,
+}: {
+  item: PunchItem;
+  project: ProjectType;
+  itemNumber: number;
+  itemCount: number;
+  onClose: () => void;
+  onEdit: () => void;
+  onTradeSteps: () => void;
+  onCycleStatus: () => void;
+  onTogglePriority: () => void;
+  onCopy: () => void;
+  onSend: () => void;
+  onDelete: () => void;
+}) {
+  const dialogRef = useDialogFocus<HTMLElement>({ onClose });
+  const source = sourceLabel(item.source);
+  const projectLabel = project.lot
+    ? `Lot ${project.lot}${project.community ? ` · ${project.community}` : ''}`
+    : project.community || project.address;
+  const nextStatusLabel =
+    item.status === 'pending'
+      ? 'Start work'
+      : item.status === 'wip'
+        ? 'Mark done'
+        : 'Reopen item';
+  const updatedAt = new Date(item.updatedAt);
+  const updatedLabel = Number.isNaN(updatedAt.getTime())
+    ? 'Recently updated'
+    : `Updated ${updatedAt.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+      })} at ${updatedAt.toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+      })}`;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
+      onClick={onClose}
+    >
+      <section
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="item-detail-title"
+        className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-[24px] border border-[var(--border)] bg-[var(--bg)] shadow-2xl sm:max-w-2xl sm:rounded-[24px]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex shrink-0 justify-center pb-0 pt-2.5 sm:hidden">
+          <div className="h-1 w-10 rounded-full bg-[var(--border-2)]" />
+        </div>
+        <header className="flex shrink-0 items-center gap-3 border-b border-[var(--border)] bg-[var(--card)] px-4 pb-3 pt-3">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close item details"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-[11px] border border-[var(--border)] bg-[var(--card)] text-[var(--text)] transition-colors hover:border-[var(--border-2)] hover:text-[var(--accent)]"
+          >
+            <ChevronLeft size={18} strokeWidth={2.2} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="text-[0.9375rem] font-bold text-[var(--text)]">
+              Item {itemNumber} of {itemCount}
+            </div>
+            <div className="truncate text-xs text-[var(--text-2)]">{projectLabel}</div>
+          </div>
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label="Edit item"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-[11px] border border-[var(--border)] bg-[var(--card)] text-[var(--text-2)] transition-colors hover:border-[var(--border-2)] hover:text-[var(--accent)]"
+          >
+            <MoreHorizontal size={19} strokeWidth={2.2} />
+          </button>
+        </header>
+
+        <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
+          <section aria-labelledby="item-detail-title">
+            <div className="flex flex-wrap gap-1.5">
+              {item.priority === 'hot' && (
+                <span className="rounded-md bg-[var(--status-danger-bg)] px-2.5 py-1 text-[0.65625rem] font-bold uppercase tracking-[0.04em] text-[var(--red)]">
+                  Priority
+                </span>
+              )}
+              {item.priority === 'elevated' && (
+                <span className="rounded-md bg-[var(--status-wip-bg)] px-2.5 py-1 text-[0.65625rem] font-bold uppercase tracking-[0.04em] text-[var(--amber)]">
+                  Elevated
+                </span>
+              )}
+              <span
+                className={`rounded-md px-2.5 py-1 text-[0.65625rem] font-bold uppercase tracking-[0.04em] ${
+                  item.status === 'done'
+                    ? 'bg-[var(--status-done-bg)] text-[var(--green)]'
+                    : item.status === 'wip'
+                      ? 'bg-[var(--status-wip-bg)] text-[var(--amber)]'
+                      : 'bg-[var(--status-queued-bg)] text-[var(--status-queued)]'
+                }`}
+              >
+                {item.status === 'wip' ? 'In progress' : item.status}
+              </span>
+              {source && (
+                <span className="rounded-md bg-[var(--status-queued-bg)] px-2.5 py-1 text-[0.65625rem] font-bold uppercase tracking-[0.04em] text-[var(--status-queued)]">
+                  {source}
+                </span>
+              )}
+            </div>
+            <h2
+              id="item-detail-title"
+              className="mt-2 text-[1.25rem] font-bold leading-[1.35] tracking-[-0.01em] text-[var(--text)]"
+            >
+              {item.text}
+            </h2>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-[var(--text-2)]">
+              {item.location && (
+                <span className="inline-flex items-center gap-1">
+                  <MapPin size={13} strokeWidth={2} />
+                  {item.location}
+                </span>
+              )}
+              {item.trade && <span>{item.trade}</span>}
+              {item.dueDate && <span>Complete by {formatCompactDate(item.dueDate)}</span>}
+            </div>
+          </section>
+
+          <section aria-label="Item photos" className="no-scrollbar overflow-x-auto">
+            <PhotoAttachments itemId={item.id} projectId={project.id} />
+          </section>
+
+          {item.notes && (
+            <section className="rounded-[12px] border border-[var(--border)] bg-[var(--card)] px-4 py-3">
+              <div className="text-[0.65625rem] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">
+                Notes
+              </div>
+              <p className="mt-1.5 whitespace-pre-wrap text-[0.8125rem] leading-relaxed text-[var(--text-2)]">
+                {item.notes}
+              </p>
+            </section>
+          )}
+
+          <PersistedTradeTimeline item={item} onEdit={onTradeSteps} />
+
+          <section className="flex items-start gap-2.5 rounded-[12px] border border-[var(--border)] bg-[var(--card)] px-4 py-3">
+            <Clock3 size={15} strokeWidth={1.8} className="mt-0.5 shrink-0 text-[var(--text-3)]" />
+            <div className="min-w-0 text-[0.78125rem] leading-relaxed text-[var(--text-2)]">
+              <div>{updatedLabel}</div>
+              {(item.sendDate || item.dueDate || item.assignee) && (
+                <div className="mt-0.5">
+                  {[
+                    item.assignee ? `Assigned to ${item.assignee}` : '',
+                    item.sendDate ? `request ${formatCompactDate(item.sendDate)}` : '',
+                    item.dueDate ? `due ${formatCompactDate(item.dueDate)}` : '',
+                  ].filter(Boolean).join(' · ')}
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section aria-label="Item actions" className="grid grid-cols-4 gap-1 rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-1.5">
+            <CardAction icon={Check} label={nextStatusLabel} onClick={onCycleStatus} />
+            <CardAction
+              icon={Zap}
+              label={item.priority === 'hot' ? 'Unflag' : 'Priority'}
+              onClick={onTogglePriority}
+              pressed={item.priority === 'hot'}
+            />
+            <CardAction icon={Copy} label="Copy" onClick={onCopy} />
+            <CardAction icon={Trash2} label="Delete" onClick={onDelete} danger />
+          </section>
+        </div>
+
+        <footer className="flex shrink-0 gap-2.5 border-t border-[var(--border)] bg-[var(--card)] px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-3 sm:px-5 sm:pb-4">
+          <button
+            type="button"
+            onClick={onEdit}
+            className="h-[52px] flex-1 rounded-[14px] border border-[var(--border)] bg-[var(--card)] text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--card-2)]"
+          >
+            Edit item
+          </button>
+          <button
+            type="button"
+            onClick={onSend}
+            className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-[14px] bg-[var(--accent)] text-sm font-bold text-white shadow-[var(--shadow-accent)] transition-colors hover:bg-[var(--accent-hover)]"
+          >
+            <Send size={16} strokeWidth={2.2} />
+            Send item
+          </button>
+        </footer>
+      </section>
+    </div>
+  );
+}
+
+function PersistedTradeTimeline({ item, onEdit }: { item: PunchItem; onEdit: () => void }) {
+  const steps = (item.tradeSteps ?? []).slice().sort((a, b) => a.sequence - b.sequence);
+
+  return (
+    <section className="rounded-[14px] border border-[var(--border)] bg-[var(--card)] px-4 py-3.5 shadow-[var(--shadow-card)]">
+      <div className="flex min-h-11 items-center justify-between gap-3 border-b border-[var(--divider)] pb-2">
+        <div className="text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--accent)]">
+          Trade sequence · {steps.length} {steps.length === 1 ? 'step' : 'steps'}
+        </div>
+        <button
+          type="button"
+          onClick={onEdit}
+          className="min-h-11 shrink-0 rounded-[9px] px-2 text-xs font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent-tint)]"
+        >
+          {steps.length ? 'Edit' : 'Add'}
+        </button>
+      </div>
+
+      {steps.length === 0 ? (
+        <button
+          type="button"
+          onClick={onEdit}
+          className="mt-3 flex min-h-[60px] w-full items-center justify-center gap-2 rounded-[12px] border border-dashed border-[var(--border-2)] bg-[var(--card-2)] px-4 text-sm font-semibold text-[var(--text-2)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+        >
+          <ListPlus size={17} strokeWidth={2.1} />
+          Add an ordered trade sequence
+        </button>
+      ) : (
+        <div className="pt-3">
+          {steps.map((step, index) => {
+            const isDone = step.status === 'done';
+            const isActive = step.status === 'active';
+            const statusLabel = isDone ? 'Done' : isActive ? 'Active' : 'Waiting';
+            return (
+              <div
+                key={step.id || `${step.sequence}-${step.note}`}
+                className={`flex gap-3 ${!isDone && !isActive ? 'opacity-75' : ''}`}
+              >
+                <div className="flex shrink-0 flex-col items-center">
+                  <div
+                    className={`grid h-8 w-8 place-items-center rounded-full font-mono text-xs font-bold ${
+                      isDone
+                        ? 'bg-[var(--green)] text-white'
+                        : isActive
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'border-2 border-[var(--border-2)] bg-[var(--card)] text-[var(--text-2)]'
+                    }`}
+                  >
+                    {isDone ? <Check size={14} strokeWidth={3} /> : index + 1}
+                  </div>
+                  {index < steps.length - 1 && (
+                    <div
+                      className={`min-h-4 w-0.5 flex-1 ${
+                        isDone ? 'bg-[var(--green)]' : 'bg-[var(--border)]'
+                      }`}
+                    />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 pb-3">
+                  <div
+                    className={`rounded-[14px] border px-3.5 py-3 ${
+                      isActive
+                        ? 'border-[var(--accent)] bg-[var(--accent-tint)]'
+                        : 'border-[var(--border)] bg-[var(--card)]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={`text-[0.90625rem] font-bold leading-snug text-[var(--text)] ${
+                            isDone ? 'line-through' : ''
+                          }`}
+                        >
+                          {step.trade || item.trade}
+                          {step.note ? ` — ${step.note}` : ''}
+                        </div>
+                        {(item.assignee || step.dueDate) && (
+                          <div className="mt-1 text-xs text-[var(--text-2)]">
+                            {[
+                              item.assignee,
+                              step.dueDate ? `due ${formatCompactDate(step.dueDate)}` : '',
+                            ].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-md px-2 py-1 text-[0.65625rem] font-bold uppercase ${
+                          isDone
+                            ? 'bg-[var(--status-done-bg)] text-[var(--green)]'
+                            : isActive
+                              ? 'bg-[var(--status-wip-bg)] text-[var(--amber)]'
+                              : 'bg-[var(--status-queued-bg)] text-[var(--status-queued)]'
+                        }`}
+                      >
+                        {statusLabel}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function EditItemModal({
   item, projectId, onChange, onSave, onClose,
 }: {
@@ -1098,11 +1518,14 @@ function EditItemModal({
   onSave: () => void;
   onClose: () => void;
 }) {
+  const dialogRef = useDialogFocus<HTMLDivElement>({ onClose });
   const source = sourceLabel(item.source);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-item-title"
@@ -1116,7 +1539,7 @@ function EditItemModal({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap gap-1.5">
               <span
-                className={`rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-[0.04em] ${
+                className={`rounded-md px-2 py-1 text-[0.625rem] font-bold uppercase tracking-[0.04em] ${
                   item.status === 'done'
                     ? 'bg-[var(--green)]/10 text-[var(--green)]'
                     : item.status === 'wip'
@@ -1127,21 +1550,21 @@ function EditItemModal({
                 {item.status === 'wip' ? 'In progress' : item.status}
               </span>
               {item.priority === 'hot' && (
-                <span className="rounded-md bg-[var(--red)]/10 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--red)]">
+                <span className="rounded-md bg-[var(--red)]/10 px-2 py-1 text-[0.625rem] font-bold uppercase tracking-[0.04em] text-[var(--red)]">
                   Priority
                 </span>
               )}
               {source && (
-                <span className="rounded-md bg-[var(--card-3)] px-2 py-1 text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--text-2)]">
+                <span className="rounded-md bg-[var(--card-3)] px-2 py-1 text-[0.625rem] font-bold uppercase tracking-[0.04em] text-[var(--text-2)]">
                   {source}
                 </span>
               )}
             </div>
-            <h3 id="edit-item-title" className="mt-2 text-[20px] font-bold leading-[1.35] tracking-[-0.01em] text-[var(--text)]">
+            <h3 id="edit-item-title" className="mt-2 text-[1.25rem] font-bold leading-[1.35] tracking-[-0.01em] text-[var(--text)]">
               {item.text}
             </h3>
             {item.location && (
-              <p className="mt-1 flex items-center gap-1 text-[12.5px] text-[var(--text-3)]">
+              <p className="mt-1 flex items-center gap-1 text-[0.78125rem] text-[var(--text-3)]">
                 <MapPin size={13} strokeWidth={2} />
                 {item.location}
               </p>
@@ -1219,7 +1642,7 @@ function EditItemModal({
           </Field>
 
           <section className="rounded-[14px] border border-[var(--border)] bg-[var(--card-2)] p-3">
-            <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">Photos</div>
+            <div className="mb-2 text-[0.625rem] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">Photos</div>
             <PhotoAttachments itemId={item.id} projectId={projectId} />
           </section>
         </div>
@@ -1248,13 +1671,22 @@ function EditItemModal({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <div className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">{label}</div>
+      <div className="mb-1.5 text-[0.625rem] font-bold uppercase tracking-[0.08em] text-[var(--text-3)]">{label}</div>
       {children}
     </label>
   );
 }
 
 const MANUAL = '__manual__';
+
+interface TradeStepDraft {
+  draftKey: string;
+  id?: string;
+  trade: string;
+  note: string;
+  dueDate: string;
+  status?: TradeStep['status'];
+}
 
 function TradeStepsModal({
   item, onClose, onSaved,
@@ -1264,11 +1696,25 @@ function TradeStepsModal({
   onSaved: () => void;
 }) {
   const addToast = useUI((s) => s.addToast);
+  const dialogRef = useDialogFocus<HTMLDivElement>({ onClose });
   const [contacts, setContacts] = useState<Contact[]>([]);
-  const [steps, setSteps] = useState<string[]>(
-    (item.tradeSteps ?? []).slice().sort((a, b) => a.sequence - b.sequence).map((s) => s.note)
+  const nextDraftKey = useRef(0);
+  const [steps, setSteps] = useState<TradeStepDraft[]>(() =>
+    (item.tradeSteps ?? [])
+      .slice()
+      .sort((a, b) => a.sequence - b.sequence)
+      .map((step) => ({
+        draftKey: step.id,
+        id: step.id,
+        trade: step.trade || item.trade || 'Uncategorized',
+        note: step.note,
+        dueDate: step.dueDate || '',
+        status: step.status,
+      })),
   );
+  const [newStepTrade, setNewStepTrade] = useState(item.trade || 'Uncategorized');
   const [newStep, setNewStep] = useState('');
+  const [newStepDueDate, setNewStepDueDate] = useState('');
   const [assignee, setAssignee] = useState(item.assignee || '');
   const [manualMode, setManualMode] = useState(false);
   const [sendDate, setSendDate] = useState(item.sendDate || '');
@@ -1287,10 +1733,29 @@ function TradeStepsModal({
   }, [item.assignee]);
 
   const addStep = () => {
-    const v = newStep.trim();
-    if (!v) return;
-    setSteps((s) => [...s, v]);
+    const note = newStep.trim();
+    if (!note) return;
+    const trade = newStepTrade.trim() || item.trade || 'Uncategorized';
+    const draftKey = `new-step-${nextDraftKey.current}`;
+    nextDraftKey.current += 1;
+    setSteps((current) => [
+      ...current,
+      {
+        draftKey,
+        trade,
+        note,
+        dueDate: newStepDueDate,
+      },
+    ]);
     setNewStep('');
+    setNewStepDueDate('');
+  };
+  const updateStep = (index: number, patch: Partial<TradeStepDraft>) => {
+    setSteps((current) =>
+      current.map((step, stepIndex) =>
+        stepIndex === index ? { ...step, ...patch } : step,
+      ),
+    );
   };
   const removeStep = (i: number) => setSteps((s) => s.filter((_, idx) => idx !== i));
   const moveStep = (i: number, dir: -1 | 1) => {
@@ -1306,10 +1771,19 @@ function TradeStepsModal({
   };
 
   const save = async () => {
+    if (steps.some((step) => !step.trade.trim() || !step.note.trim())) {
+      addToast('Every sequence step needs a trade and work note', 'error');
+      return;
+    }
     setSaving(true);
     try {
       await saveTradeSteps(item.id, {
-        steps,
+        steps: steps.map((step) => ({
+          ...(step.id ? { id: step.id } : {}),
+          trade: step.trade.trim(),
+          note: step.note.trim(),
+          dueDate: step.dueDate || null,
+        })),
         assignee,
         notes,
         sendDate: sendDate || null,
@@ -1328,6 +1802,8 @@ function TradeStepsModal({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="trade-steps-title"
@@ -1339,14 +1815,19 @@ function TradeStepsModal({
         </div>
         <div className="flex shrink-0 items-start gap-3 border-b border-[var(--border)] px-4 pb-3 pt-3 sm:px-5">
           <div className="min-w-0 flex-1">
-            <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--accent)]">
+            <div className="text-[0.625rem] font-bold uppercase tracking-[0.08em] text-[var(--accent)]">
               Trade steps · {steps.length || 'New'} {steps.length === 1 ? 'step' : 'steps'}
             </div>
-            <h3 id="trade-steps-title" className="mt-1 text-[18px] font-bold leading-[1.35] tracking-[-0.01em] text-[var(--text)]">
+            <h3 id="trade-steps-title" className="mt-1 text-[1.125rem] font-bold leading-[1.35] tracking-[-0.01em] text-[var(--text)]">
               {item.text}
             </h3>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-[var(--text-3)]">
-              <span>{item.trade}</span>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.78125rem] text-[var(--text-3)]">
+              <span>
+                {new Set(steps.map((step) => step.trade).filter(Boolean)).size || 1}{' '}
+                {new Set(steps.map((step) => step.trade).filter(Boolean)).size === 1
+                  ? 'trade'
+                  : 'trades'}
+              </span>
               {item.location && (
                 <span className="inline-flex items-center gap-1">
                   <MapPin size={12} strokeWidth={2} />
@@ -1366,7 +1847,7 @@ function TradeStepsModal({
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
-          {/* Timeline sequence — visual ordering only; all actions still use the existing API. */}
+          {/* Ordered sequence editor. Persisted status is displayed but never rewritten here. */}
           <section aria-label="Work sequence">
             {steps.length === 0 && (
               <div className="mb-3 rounded-[14px] border border-dashed border-[var(--border-2)] bg-[var(--card-2)] px-4 py-5 text-center">
@@ -1375,32 +1856,99 @@ function TradeStepsModal({
                 <p className="mt-1 text-xs text-[var(--text-3)]">Add the work in the order it should be completed.</p>
               </div>
             )}
-            {steps.map((step, index) => (
-              <div key={`${step}-${index}`} className="flex gap-3">
+            {steps.map((step, index) => {
+              const isDone = step.status === 'done';
+              const isActive = step.status === 'active';
+              const statusLabel = isDone ? 'Done' : isActive ? 'Active' : 'Waiting';
+              return (
+              <div key={step.draftKey} className="flex gap-3">
                 <div className="flex shrink-0 flex-col items-center">
                   <div
                     className={`grid h-8 w-8 place-items-center rounded-full font-mono text-xs font-bold ${
-                      index === 0
-                        ? 'bg-[var(--accent)] text-white'
-                        : 'border-2 border-[var(--border-2)] bg-[var(--card)] text-[var(--text-2)]'
+                      isDone
+                        ? 'bg-[var(--green)] text-white'
+                        : isActive
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'border-2 border-[var(--border-2)] bg-[var(--card)] text-[var(--text-2)]'
                     }`}
                   >
-                    {index + 1}
+                    {isDone ? <Check size={14} strokeWidth={3} /> : index + 1}
                   </div>
-                  {index < steps.length - 1 && <div className="min-h-4 w-0.5 flex-1 bg-[var(--border)]" />}
+                  {index < steps.length - 1 && (
+                    <div
+                      className={`min-h-4 w-0.5 flex-1 ${
+                        isDone ? 'bg-[var(--green)]' : 'bg-[var(--border)]'
+                      }`}
+                    />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1 pb-3">
                   <div
                     className={`rounded-[14px] border p-3 ${
-                      index === 0
+                      isActive
                         ? 'border-[var(--accent)] bg-[var(--accent-tint)]'
                         : 'border-[var(--border)] bg-[var(--card)]'
                     }`}
                   >
-                    <div className="text-[10px] font-bold uppercase tracking-[0.07em] text-[var(--text-3)]">
-                      Step {index + 1} · {item.trade}
+                    <div className="flex min-h-7 items-center justify-between gap-2">
+                      <div className="text-[0.625rem] font-bold uppercase tracking-[0.07em] text-[var(--text-3)]">
+                        Step {index + 1}
+                      </div>
+                      {step.status && (
+                        <span
+                          className={`rounded-md px-2 py-1 text-[0.625rem] font-bold uppercase tracking-[0.04em] ${
+                            isDone
+                              ? 'bg-[var(--status-done-bg)] text-[var(--green)]'
+                              : isActive
+                                ? 'bg-[var(--status-wip-bg)] text-[var(--amber)]'
+                                : 'bg-[var(--status-queued-bg)] text-[var(--status-queued)]'
+                          }`}
+                        >
+                          {statusLabel}
+                        </span>
+                      )}
                     </div>
-                    <p className="mt-1 text-sm font-semibold leading-relaxed text-[var(--text)]">{step}</p>
+                    <div className="mt-2 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,0.65fr)]">
+                      <label className="block">
+                        <span className="mb-1.5 block text-xs font-semibold text-[var(--text-2)]">
+                          Trade
+                        </span>
+                        <select
+                          value={step.trade}
+                          onChange={(event) => updateStep(index, { trade: event.target.value })}
+                          className="h-11 w-full rounded-[10px] border border-[var(--border)] bg-[var(--card-2)] px-3 text-sm text-[var(--text)] outline-none transition-colors focus:border-[var(--accent)]"
+                        >
+                          {step.trade && !TRADES.includes(step.trade) && (
+                            <option value={step.trade}>{step.trade}</option>
+                          )}
+                          {TRADES.map((trade) => (
+                            <option key={trade} value={trade}>{trade}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1.5 block text-xs font-semibold text-[var(--text-2)]">
+                          Step due date
+                        </span>
+                        <input
+                          type="date"
+                          value={step.dueDate}
+                          onChange={(event) => updateStep(index, { dueDate: event.target.value })}
+                          className="h-11 w-full rounded-[10px] border border-[var(--border)] bg-[var(--card-2)] px-2 text-sm text-[var(--text)] outline-none transition-colors focus:border-[var(--accent)]"
+                        />
+                      </label>
+                    </div>
+                    <label className="mt-3 block">
+                      <span className="mb-1.5 block text-xs font-semibold text-[var(--text-2)]">
+                        Work note
+                      </span>
+                      <textarea
+                        value={step.note}
+                        onChange={(event) => updateStep(index, { note: event.target.value })}
+                        rows={2}
+                        className="min-h-[72px] w-full resize-y rounded-[10px] border border-[var(--border)] bg-[var(--card-2)] px-3 py-2.5 text-sm leading-relaxed text-[var(--text)] outline-none transition-colors focus:border-[var(--accent)]"
+                      />
+                    </label>
                     <div className="mt-2 flex justify-end gap-1 border-t border-[var(--border)] pt-1.5">
                       <button
                         type="button"
@@ -1432,30 +1980,67 @@ function TradeStepsModal({
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
             <div className="flex gap-2">
-              <span className="grid h-11 w-8 shrink-0 place-items-center">
+              <span className="grid h-11 w-8 shrink-0 place-items-center self-start">
                 <span className="grid h-8 w-8 place-items-center rounded-full border border-dashed border-[var(--border-2)] text-[var(--text-3)]">
                   <Plus size={14} strokeWidth={2.2} />
                 </span>
               </span>
-              <div className="flex min-w-0 flex-1 gap-2">
-                <input
-                  value={newStep}
-                  onChange={(e) => setNewStep(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addStep())}
-                  placeholder="Add the next work step…"
-                  aria-label="New trade step"
-                  className="h-11 min-w-0 flex-1 rounded-[10px] border border-[var(--border)] bg-[var(--card-2)] px-3 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-3)] focus:border-[var(--accent)]"
-                />
+              <div className="min-w-0 flex-1 rounded-[14px] border border-dashed border-[var(--border-2)] bg-[var(--card-2)] p-3">
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,0.65fr)]">
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-semibold text-[var(--text-2)]">
+                      Next trade
+                    </span>
+                    <select
+                      value={newStepTrade}
+                      onChange={(event) => setNewStepTrade(event.target.value)}
+                      className="h-11 w-full rounded-[10px] border border-[var(--border)] bg-[var(--card)] px-3 text-sm text-[var(--text)] outline-none transition-colors focus:border-[var(--accent)]"
+                    >
+                      {newStepTrade && !TRADES.includes(newStepTrade) && (
+                        <option value={newStepTrade}>{newStepTrade}</option>
+                      )}
+                      {TRADES.map((trade) => (
+                        <option key={trade} value={trade}>{trade}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-semibold text-[var(--text-2)]">
+                      Step due date
+                    </span>
+                    <input
+                      type="date"
+                      value={newStepDueDate}
+                      onChange={(event) => setNewStepDueDate(event.target.value)}
+                      className="h-11 w-full rounded-[10px] border border-[var(--border)] bg-[var(--card)] px-2 text-sm text-[var(--text)] outline-none transition-colors focus:border-[var(--accent)]"
+                    />
+                  </label>
+                </div>
+                <label className="mt-3 block">
+                  <span className="mb-1.5 block text-xs font-semibold text-[var(--text-2)]">
+                    Work note
+                  </span>
+                  <textarea
+                    value={newStep}
+                    onChange={(event) => setNewStep(event.target.value)}
+                    rows={2}
+                    placeholder="Describe the work this trade should complete…"
+                    className="min-h-[72px] w-full resize-y rounded-[10px] border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm leading-relaxed text-[var(--text)] outline-none placeholder:text-[var(--text-3)] focus:border-[var(--accent)]"
+                  />
+                </label>
+                <div className="mt-3 flex justify-end">
                 <button
                   type="button"
                   onClick={addStep}
                   disabled={!newStep.trim()}
-                  className="h-11 rounded-[10px] border border-[var(--border)] bg-[var(--card)] px-4 text-sm font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40"
+                    className="h-11 rounded-[10px] bg-[var(--accent)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-40"
                 >
-                  Add
+                    Add step
                 </button>
+                </div>
               </div>
             </div>
           </section>
@@ -1505,7 +2090,7 @@ function TradeStepsModal({
                   className="h-11 w-full rounded-[10px] border border-[var(--border)] bg-[var(--card)] px-2 text-sm text-[var(--text)] outline-none transition-colors focus:border-[var(--accent)]"
                 />
               </Field>
-              <Field label="Complete by">
+              <Field label="Item complete by">
                 <input
                   type="date"
                   value={dueDate}
@@ -1540,7 +2125,7 @@ function TradeStepsModal({
           <button
             type="button"
             onClick={save}
-            disabled={saving}
+            disabled={saving || steps.some((step) => !step.trade.trim() || !step.note.trim())}
             className="flex h-[52px] flex-1 items-center justify-center gap-2 rounded-[14px] bg-[var(--accent)] text-sm font-bold text-white shadow-sm shadow-[var(--accent-glow)] transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-50"
           >
             {saving ? <Loader2 size={17} className="animate-spin" /> : 'Save sequence'}

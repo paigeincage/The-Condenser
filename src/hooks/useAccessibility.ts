@@ -5,6 +5,8 @@ export function useAccessibility() {
   const profile = useProfile();
 
   useEffect(() => {
-    document.documentElement.style.setProperty('--font-scale', String(profile.fontScale ?? 1));
+    const scale = profile.fontScale ?? 1;
+    document.documentElement.style.setProperty('--font-scale', String(scale));
+    document.documentElement.toggleAttribute('data-large-text', scale >= 1.3);
   }, [profile.fontScale]);
 }

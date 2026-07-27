@@ -7,24 +7,21 @@ export function PunchActivityChart({ data }: Props) {
 
   return (
     <div
-      className="flex h-[112px] items-end gap-1.5 sm:gap-2"
+      className="flex h-[72px] items-end gap-1.5 sm:gap-2"
       role="img"
       aria-label={data.map((week) => `${week.week}: ${week.count} items`).join(', ')}
     >
       {data.map((week, index) => {
         const isCurrent = index === data.length - 1;
-        const height = week.count === 0 ? 4 : Math.max(12, (week.count / max) * 84);
+        const height = week.count === 0 ? 4 : Math.max(10, (week.count / max) * 54);
         return (
           <div
             key={`${week.week}-${index}`}
             className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
             title={`${week.week}: ${week.count} items`}
           >
-            <span className="font-mono text-[9.5px] font-semibold text-[var(--dash-text-2)]">
-              {week.count}
-            </span>
             <div
-              className="w-full rounded-t-[5px]"
+              className="w-full rounded-[5px_5px_2px_2px]"
               style={{
                 height,
                 backgroundColor: isCurrent
@@ -33,7 +30,7 @@ export function PunchActivityChart({ data }: Props) {
               }}
             />
             <span
-              className={`truncate text-[9px] ${
+              className={`truncate text-[0.5625rem] ${
                 isCurrent
                   ? 'font-bold text-[var(--accent-soft)]'
                   : 'text-[var(--dash-text-2)]'

@@ -1,61 +1,55 @@
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../stores/auth';
-import { useProfile } from '../hooks/useProfile';
 import {
-  User,
-  Home,
-  MessageSquare,
   Bell,
-  Languages,
-  Users,
-  Eye,
   ChevronRight,
+  Eye,
+  Home,
+  Languages,
   LogOut,
   ShieldCheck,
+  Users,
 } from 'lucide-react';
 import { TopBar } from '../components/layout/TopBar';
-import { ThemeToggle } from '../components/layout/ThemeToggle';
+import { useProfile, saveProfile } from '../hooks/useProfile';
+import { useAuth } from '../stores/auth';
 
-interface Row {
+type AppearanceChoice = 'light' | 'dark' | 'auto';
+
+interface BusinessRow {
   to: string;
   title: string;
   description: string;
-  Icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
+  Icon: React.ComponentType<{
+    size?: number;
+    strokeWidth?: number;
+    className?: string;
+  }>;
 }
 
-interface Group {
-  label: string;
-  rows: Row[];
-}
-
-const GROUPS: Group[] = [
+const BUSINESS_ROWS: BusinessRow[] = [
   {
-    label: 'You',
-    rows: [
-      { to: '/settings/profile', title: 'Profile', description: 'Name, company, greeting, and photo', Icon: User },
-      { to: '/settings/accessibility', title: 'Accessibility', description: 'Theme, font, size, and contrast', Icon: Eye },
-    ],
+    to: '/settings/contacts',
+    title: 'Contacts',
+    description: 'Trade partners and send preferences',
+    Icon: Users,
   },
   {
-    label: 'Your Business',
-    rows: [
-      { to: '/settings/contacts', title: 'Contacts', description: 'Trade partners and send preferences', Icon: Users },
-      { to: '/settings/communities', title: 'Communities & Homes', description: 'Neighborhoods, lots, and build stages', Icon: Home },
-      { to: '/settings/templates', title: 'Message Templates', description: 'Default email and text wording', Icon: MessageSquare },
-      { to: '/settings/field-language', title: 'Field Language', description: 'Terms that auto-route to trades', Icon: Languages },
-    ],
+    to: '/settings/communities',
+    title: 'Communities & Homes',
+    description: 'Neighborhoods, lots, and build stages',
+    Icon: Home,
   },
   {
-    label: 'App',
-    rows: [
-      { to: '/settings/notifications', title: 'Notifications', description: 'Confirmations, summaries, quiet hours', Icon: Bell },
-    ],
+    to: '/settings/field-language',
+    title: 'Field Language',
+    description: 'Terms that auto-route to trades',
+    Icon: Languages,
   },
 ];
 
 export function Settings() {
   const nav = useNavigate();
-  const clearAuth = useAuth((s) => s.clearAuth);
+  const clearAuth = useAuth((state) => state.clearAuth);
   const profile = useProfile();
 
   const handleLogout = async () => {
@@ -63,110 +57,272 @@ export function Settings() {
     nav('/login', { replace: true });
   };
 
-  const fullName = [profile.firstName, profile.lastName].filter(Boolean).join(' ') || 'Your Profile';
+  const fullName =
+    [profile.firstName, profile.lastName].filter(Boolean).join(' ') ||
+    'Your Profile';
   const initials =
     [profile.firstName, profile.lastName]
       .filter(Boolean)
-      .map((n) => n[0])
+      .map((name) => name[0])
       .join('')
       .slice(0, 2)
       .toUpperCase() || 'C';
+  const appearance: AppearanceChoice = profile.themeMode ?? 'auto';
+  const notificationSummary = [
+    profile.notifySendConfirmations && 'send confirmations',
+    profile.notifyDailySummary && 'daily summary',
+    profile.notifyWeeklySummary && 'weekly summary',
+    profile.notifyStageChanges && 'stage changes',
+  ].filter(Boolean);
+
+  const setAppearance = (next: AppearanceChoice) => {
+    void saveProfile({ themeMode: next === 'auto' ? undefined : next });
+  };
 
   return (
-    <div className="pb-8">
-      <TopBar title="Settings" right={<ThemeToggle />} />
-      <p className="-mt-4 mb-5 text-[13px] text-[var(--text-2)]">
-        Account, field defaults, and message templates
+    <div className="min-w-0 pb-8">
+      <TopBar title="Settings" />
+      <p className="-mt-4 mb-5 text-[0.8125rem] text-[var(--text-2)]">
+        Account, defaults &amp; message templates
       </p>
 
-      {/* Profile summary */}
       <button
+        type="button"
         onClick={() => nav('/settings/profile')}
         className="app-card app-card--interactive mb-6 w-full text-left group animate-fade-up"
       >
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3.5">
           <div
-            className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full text-base font-bold"
+            className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-full text-base font-bold"
             style={{ background: 'var(--accent)', color: 'white' }}
           >
             {profile.photoDataUrl ? (
-              <img src={profile.photoDataUrl} alt="" className="h-full w-full object-cover" />
+              <img
+                src={profile.photoDataUrl}
+                alt=""
+                className="h-full w-full object-cover"
+              />
             ) : (
               initials
             )}
           </div>
-          <div className="flex-1 min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="truncate text-base font-bold tracking-[-0.01em] text-[var(--text)]">
               {fullName}
             </div>
             {profile.companyName && (
-              <div className="truncate text-xs text-[var(--text-2)]">{profile.companyName}</div>
+              <div className="truncate text-[0.78125rem] text-[var(--text-2)]">
+                {profile.companyName}
+              </div>
             )}
             {profile.email && (
-              <div className="truncate text-xs text-[var(--text-2)]">{profile.email}</div>
+              <div className="truncate text-xs text-[var(--text-2)]">
+                {profile.email}
+              </div>
             )}
           </div>
-          <span className="flex min-h-9 items-center rounded-[10px] border border-[var(--border)] px-3 text-xs font-semibold text-[var(--text)] transition-colors group-hover:border-[var(--accent)] group-hover:text-[var(--accent)]">
+          <span className="flex min-h-9 items-center rounded-[10px] border border-[var(--border)] px-3.5 text-xs font-semibold text-[var(--text)] transition-colors group-hover:border-[var(--accent)] group-hover:text-[var(--accent)]">
             Edit
           </span>
         </div>
       </button>
 
-      {/* Grouped settings */}
-      <div className="space-y-6 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
-        {GROUPS.map((group, gi) => (
-          <section key={group.label} className="animate-fade-up" style={{ animationDelay: `${(gi + 1) * 0.06}s` }}>
-            <h2 className="mb-2 px-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
-              {group.label}
-            </h2>
-            <div className="app-card !p-0 overflow-hidden divide-y divide-[var(--border)]">
-              {group.rows.map(({ to, title, description, Icon }) => (
-                <button
-                  key={to}
-                  onClick={() => nav(to)}
-                  className="group flex min-h-[68px] w-full items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-[var(--card-2)]"
-                >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent)] transition-colors">
-                    <Icon size={18} strokeWidth={2} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold text-[var(--text)]">{title}</div>
-                    <div className="truncate text-xs text-[var(--text-2)]">{description}</div>
-                  </div>
-                  <ChevronRight
-                    size={16}
-                    strokeWidth={2}
-                    className="shrink-0 text-[var(--text-3)] transition-colors group-hover:text-[var(--accent)]"
-                  />
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-
-      <section className="mt-6 animate-fade-up">
-        <h2 className="mb-2 px-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
-          Data &amp; privacy
-        </h2>
-        <div className="app-card !p-4">
-          <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--green)]/10 text-[var(--green)]">
-              <ShieldCheck size={19} strokeWidth={2} />
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-[var(--text)]">Account-isolated offline data</div>
-              <p className="mt-0.5 text-xs leading-5 text-[var(--text-2)]">
-                Each account has its own device storage. Switching accounts or signing out immediately
-                detaches the prior cache and queues it for deletion.
-              </p>
+      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2 lg:gap-5">
+        <section className="min-w-0 animate-fade-up">
+          <h2 className="mb-2 px-1 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
+            Sending defaults
+          </h2>
+          <div className="app-card !p-0 overflow-hidden">
+            <div className="flex min-h-[72px] flex-wrap items-center gap-3 px-4 py-3.5">
+              <div className="min-w-0 flex-1 basis-full sm:min-w-[12rem] sm:basis-auto">
+                <div className="text-[0.90625rem] font-semibold text-[var(--text)]">
+                  Default channel
+                </div>
+                <div className="text-xs leading-5 text-[var(--text-2)]">
+                  Used when a contact has no preference
+                </div>
+              </div>
+              <div
+                className="flex w-full flex-wrap overflow-hidden rounded-[9px] border border-[var(--border)] sm:w-auto"
+                role="group"
+                aria-label="Default send channel"
+              >
+                {(['text', 'email'] as const).map((channel) => (
+                  <button
+                    key={channel}
+                    type="button"
+                    onClick={() =>
+                      void saveProfile({ defaultSendPreference: channel })
+                    }
+                    aria-pressed={profile.defaultSendPreference === channel}
+                    className={`h-9 flex-1 border-l border-[var(--border)] px-3 text-xs font-semibold capitalize first:border-l-0 sm:flex-none ${
+                      profile.defaultSendPreference === channel
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'bg-[var(--card)] text-[var(--text-2)] hover:bg-[var(--card-2)]'
+                    }`}
+                  >
+                    {channel}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Log out */}
+        <section className="min-w-0 animate-fade-up lg:row-span-2">
+          <h2 className="mb-2 px-1 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
+            Your business
+          </h2>
+          <div className="app-card !p-0 overflow-hidden divide-y divide-[var(--border)]">
+            {BUSINESS_ROWS.map(({ to, title, description, Icon }) => (
+              <button
+                key={to}
+                type="button"
+                onClick={() => nav(to)}
+                className="group flex min-h-[68px] w-full items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-[var(--card-2)]"
+              >
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent)]">
+                  <Icon size={18} strokeWidth={2} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-[var(--text)]">
+                    {title}
+                  </div>
+                  <div className="break-words text-xs text-[var(--text-2)]">
+                    {description}
+                  </div>
+                </div>
+                <ChevronRight
+                  size={16}
+                  strokeWidth={2}
+                  className="shrink-0 text-[var(--text-3)] transition-colors group-hover:text-[var(--accent)]"
+                />
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="min-w-0 animate-fade-up">
+          <h2 className="mb-2 px-1 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
+            Message template
+          </h2>
+          <button
+            type="button"
+            onClick={() => nav('/settings/templates')}
+            className="app-card app-card--interactive !p-0 w-full overflow-hidden text-left"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
+              <div className="text-xs font-semibold text-[var(--text)]">
+                Punch list intro
+              </div>
+              <div className="text-[0.6875rem] font-semibold text-[var(--accent)]">
+                Edit
+              </div>
+            </div>
+            <div className="bg-[var(--bg)] px-4 py-3 font-mono text-xs leading-5 text-[var(--text-2)]">
+              {profile.textIntro}
+            </div>
+          </button>
+        </section>
+
+        <section className="min-w-0 animate-fade-up">
+          <h2 className="mb-2 px-1 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
+            App
+          </h2>
+          <div className="app-card !p-0 overflow-hidden divide-y divide-[var(--border)]">
+            <div className="flex min-h-[68px] flex-wrap items-center gap-3 px-4 py-3">
+              <button
+                type="button"
+                onClick={() => nav('/settings/accessibility')}
+                className="group flex min-w-0 flex-1 basis-full items-center gap-3 text-left sm:min-w-[13rem] sm:basis-auto"
+              >
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent)]">
+                  <Eye size={18} strokeWidth={2} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-[var(--text)]">
+                    Appearance
+                  </div>
+                  <div className="truncate text-xs text-[var(--text-2)]">
+                    Theme, action color, and text size
+                  </div>
+                </div>
+              </button>
+              <div
+                className="flex w-full flex-wrap overflow-hidden rounded-[9px] border border-[var(--border)] sm:w-auto"
+                role="group"
+                aria-label="Appearance"
+              >
+                {(['light', 'dark', 'auto'] as const).map((choice) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    onClick={() => setAppearance(choice)}
+                    aria-pressed={appearance === choice}
+                    className={`h-9 flex-1 border-l border-[var(--border)] px-2.5 text-[0.6875rem] font-semibold capitalize first:border-l-0 sm:flex-none ${
+                      appearance === choice
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'bg-[var(--card)] text-[var(--text-2)] hover:bg-[var(--card-2)]'
+                    }`}
+                  >
+                    {choice}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => nav('/settings/notifications')}
+              className="group flex min-h-[68px] w-full items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-[var(--card-2)]"
+            >
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent)]">
+                <Bell size={18} strokeWidth={2} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-[var(--text)]">
+                  Notifications
+                </div>
+                <div className="truncate text-xs text-[var(--text-2)]">
+                  {notificationSummary.length
+                    ? `${notificationSummary.length} preference${notificationSummary.length === 1 ? '' : 's'} on`
+                    : 'All optional alerts are off'}
+                </div>
+              </div>
+              <ChevronRight
+                size={16}
+                strokeWidth={2}
+                className="shrink-0 text-[var(--text-3)] transition-colors group-hover:text-[var(--accent)]"
+              />
+            </button>
+          </div>
+        </section>
+
+        <section className="min-w-0 animate-fade-up">
+          <h2 className="mb-2 px-1 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
+            Data &amp; privacy
+          </h2>
+          <div className="app-card !p-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--green)]/10 text-[var(--green)]">
+                <ShieldCheck size={19} strokeWidth={2} />
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-[var(--text)]">
+                  Account-isolated offline data
+                </div>
+                <p className="mt-0.5 text-xs leading-5 text-[var(--text-2)]">
+                  Each account has separate device storage. Signing out detaches and
+                  clears the active account cache before returning to login.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
       <button
+        type="button"
         onClick={handleLogout}
         className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] text-sm font-semibold text-[var(--red)] transition-colors hover:border-[var(--red)]/40 hover:bg-[var(--red)]/5"
       >

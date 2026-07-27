@@ -107,7 +107,7 @@ export function ProfileSettings() {
           options={GREETINGS.map((g) => ({ value: g, label: g }))}
         />
         <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-2)] px-3 py-2.5">
-          <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">Preview</span>
+          <span className="shrink-0 text-[0.625rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">Preview</span>
           <span className="text-sm font-bold text-[var(--text)] truncate">
             {profile.greetingEnabled
               ? `${profile.greetingWord}, ${profile.firstName || 'there'}`

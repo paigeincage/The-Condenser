@@ -6,5 +6,5 @@ export function useAccentColor() {
   const profile = useProfile();
   useEffect(() => {
     applyAccent(profile.accentColor);
-  }, [profile.accentColor]);
+  }, [profile.accentColor, profile.themeMode]);
 }

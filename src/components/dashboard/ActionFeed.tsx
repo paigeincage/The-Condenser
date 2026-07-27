@@ -15,14 +15,14 @@ interface Props {
 
 export function ActionFeed({ title, icon, items, emptyLabel = 'Nothing here' }: Props) {
   return (
-    <section className="rounded-[14px] border border-[var(--dash-border)] bg-[var(--dash-card)] p-3.5 shadow-sm lg:p-5">
+    <section className="rounded-[14px] border border-[var(--dash-border)] bg-[var(--dash-card)] px-4 py-3.5 shadow-sm lg:p-5">
       <div className="mb-2.5 flex items-center gap-2.5">
         {icon && (
           <div className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-[var(--accent-tint)] text-[var(--accent-soft)] [&_svg]:h-4 [&_svg]:w-4">
             {icon}
           </div>
         )}
-        <h2 className="text-[13.5px] font-bold text-[var(--dash-text)]">{title}</h2>
+        <h2 className="text-[0.84375rem] font-bold text-[var(--dash-text)]">{title}</h2>
       </div>
       {items.length === 0 ? (
         <div className="py-6 text-center text-xs text-[var(--dash-text-2)]">
@@ -47,17 +47,17 @@ export function ActionFeed({ title, icon, items, emptyLabel = 'Nothing here' }: 
                   aria-hidden
                 />
                 <div className="flex-1 min-w-0">
-                  <div className="break-words text-[13px] font-semibold leading-snug text-[var(--dash-text)]">
+                  <div className="break-words text-[0.8125rem] font-semibold leading-snug text-[var(--dash-text)]">
                     {item.title}
                   </div>
                   {item.subtitle && (
-                    <div className="mt-0.5 break-words text-[11.5px] leading-relaxed text-[var(--dash-text-2)]">
+                    <div className="mt-0.5 break-words text-[0.71875rem] leading-relaxed text-[var(--dash-text-2)]">
                       {item.subtitle}
                     </div>
                   )}
                 </div>
                 {item.timestamp && (
-                  <div className="shrink-0 rounded-md bg-[var(--dash-card-2)] px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[var(--dash-text-2)]">
+                  <div className="shrink-0 rounded-md bg-[var(--dash-card-2)] px-1.5 py-0.5 text-[0.59375rem] font-bold uppercase tracking-wide text-[var(--dash-text-2)]">
                     {item.timestamp}
                   </div>
                 )}

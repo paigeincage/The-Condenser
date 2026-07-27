@@ -15,9 +15,9 @@ export interface AccentDef {
 export const ACCENTS: AccentDef[] = [
   { id: 'maroon', label: 'Maroon', base: '#8B1429', hover: '#A81D37', deep: '#6B0C1F', soft: '#C93D54' },
   { id: 'cobalt', label: 'Cobalt', base: '#2563EB', hover: '#1D4ED8', deep: '#1E40AF', soft: '#60A5FA' },
-  { id: 'emerald', label: 'Emerald', base: '#059669', hover: '#047857', deep: '#065F46', soft: '#34D399' },
+  { id: 'emerald', label: 'Emerald', base: '#047857', hover: '#065F46', deep: '#064E3B', soft: '#34D399' },
   { id: 'violet', label: 'Violet', base: '#7C3AED', hover: '#6D28D9', deep: '#5B21B6', soft: '#A78BFA' },
-  { id: 'orange', label: 'Orange', base: '#EA580C', hover: '#C2410C', deep: '#9A3412', soft: '#FB923C' },
+  { id: 'orange', label: 'Orange', base: '#C2410C', hover: '#9A3412', deep: '#7C2D12', soft: '#FB923C' },
   { id: 'slate', label: 'Slate', base: '#475569', hover: '#334155', deep: '#1E293B', soft: '#94A3B8' },
 ];
 
@@ -51,7 +51,12 @@ export function applyAccent(id: string | undefined): void {
   html.style.setProperty('--accent', def.base);
   html.style.setProperty('--accent-hover', def.hover);
   html.style.setProperty('--accent-deep', def.deep);
-  html.style.setProperty('--accent-soft', def.soft);
+  // The brighter swatch is readable on dark surfaces; the base swatch keeps
+  // accent-colored labels readable on light surfaces.
+  html.style.setProperty(
+    '--accent-soft',
+    html.dataset.theme === 'dark' ? def.soft : def.base,
+  );
   html.style.setProperty('--accent-tint', hexToRgba(def.base, 0.1));
   html.style.setProperty('--accent-tint-2', hexToRgba(def.base, 0.18));
   html.style.setProperty('--accent-glow', hexToRgba(def.hover, 0.3));

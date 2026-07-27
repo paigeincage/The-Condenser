@@ -18,12 +18,12 @@ export function TradeResponseList({ data }: Props) {
   }
   const max = Math.max(...data.map((t) => t.value), 1);
   return (
-    <ul className="space-y-2.5">
+    <ul className="space-y-2">
       {data.map((t) => {
         const widthPct = Math.max(8, (t.value / max) * 100);
         return (
           <li key={t.name} className="flex items-center gap-2.5">
-            <div className="w-[72px] shrink-0 truncate text-[11.5px] text-[var(--dash-text-2)]">
+            <div className="w-16 shrink-0 truncate text-[0.75rem] text-[var(--dash-text-2)]">
               {t.name}
             </div>
             <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[var(--dash-card-2)]">
@@ -33,7 +33,7 @@ export function TradeResponseList({ data }: Props) {
               />
             </div>
             <div
-              className="w-7 shrink-0 text-right font-mono text-[11px] font-semibold text-[var(--dash-text)]"
+              className="w-7 shrink-0 text-right font-mono text-[0.6875rem] font-semibold text-[var(--dash-text)]"
               title={`${t.value} open items across ${t.count} ${t.count === 1 ? 'home' : 'homes'}`}
             >
               {t.value}

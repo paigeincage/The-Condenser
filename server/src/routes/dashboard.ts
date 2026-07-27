@@ -1,5 +1,9 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
+import {
+  buildWeeklyClosedActivity,
+  summarizeDashboardHeroes,
+} from '../services/dashboard-metrics.js';
 
 export const dashboardRouter = Router();
 
@@ -9,12 +13,6 @@ function parseDate(s: string | null | undefined): Date | null {
   if (!s) return null;
   const d = new Date(s);
   return isNaN(d.getTime()) ? null : d;
-}
-function startOfWeek(d: Date): Date {
-  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const day = (x.getDay() + 6) % 7; // Monday = 0
-  x.setDate(x.getDate() - day);
-  return x;
 }
 function daysBetween(a: Date, b: Date): number {
   return Math.round((b.getTime() - a.getTime()) / 86400000);
@@ -37,8 +35,10 @@ dashboardRouter.get('/', async (req, res) => {
     where: { userId },
     include: { items: true },
   });
+  const allItems = projects.flatMap((project) => project.items);
 
   // ── Hero metrics
+  const punchHeroes = summarizeDashboardHeroes(allItems, now);
   const activeHomes = projects.filter((p) => p.stage !== 'Complete').length;
   const completed = projects.filter((p) => p.stage === 'Complete');
   const completedThisMonth = completed.filter((p) => {
@@ -88,23 +88,8 @@ dashboardRouter.get('/', async (req, res) => {
     }
   }
 
-  // ── Punch items per week — last 8 weeks by item.createdAt
-  const thisWeek = startOfWeek(now);
-  const punchActivity: { week: string; count: number }[] = [];
-  for (let i = 7; i >= 0; i--) {
-    const weekStart = new Date(thisWeek);
-    weekStart.setDate(weekStart.getDate() - i * 7);
-    const weekEnd = new Date(weekStart);
-    weekEnd.setDate(weekEnd.getDate() + 7);
-    let count = 0;
-    for (const p of projects) {
-      for (const it of p.items) {
-        const created = new Date(it.createdAt);
-        if (created >= weekStart && created < weekEnd) count++;
-      }
-    }
-    punchActivity.push({ week: weekStart.toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' }), count });
-  }
+  // ── Punch items closed per week — only real, persisted status transitions.
+  const punchActivity = buildWeeklyClosedActivity(allItems, now);
 
   // ── Busiest trades — open (not done) items per trade
   const tradeMap: Record<string, { count: number; homes: Set<string> }> = {};
@@ -174,7 +159,14 @@ dashboardRouter.get('/', async (req, res) => {
     }));
 
   res.json({
-    heroes: { activeHomes, completedThisMonth, completedThisQuarter, avgBuildDays },
+    heroes: {
+      ...punchHeroes,
+      // Retain the existing home metrics for API compatibility and the velocity views.
+      activeHomes,
+      completedThisMonth,
+      completedThisQuarter,
+      avgBuildDays,
+    },
     stageData,
     velocity,
     punchActivity,

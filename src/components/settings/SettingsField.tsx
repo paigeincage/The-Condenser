@@ -113,7 +113,7 @@ export function Section({
   return (
     <section className="mb-8">
       <div className="mb-3">
-        <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
+        <h2 className="text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
           {title}
         </h2>
         {description && <p className="mt-1 text-xs text-[var(--text-2)]">{description}</p>}

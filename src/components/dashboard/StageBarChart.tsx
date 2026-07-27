@@ -33,11 +33,11 @@ export function StageBarChart({ data }: Props) {
           />
         ))}
       </div>
-      <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-2">
+      <ul className="mt-2.5 flex flex-wrap gap-x-3 gap-y-2">
         {data.map((stage, index) => (
           <li
             key={stage.stage}
-            className="flex items-center gap-1.5 text-[10.5px] text-[var(--dash-text-2)]"
+            className="flex items-center gap-1.5 text-[0.65625rem] text-[var(--dash-text-2)]"
           >
             <span
               className="h-2 w-2 rounded-sm"

@@ -9,6 +9,7 @@ function tplReplace(text: string, vars: Record<string, string>): string {
 const VARS = [
   { key: 'project', label: '{project}', desc: 'the address' },
   { key: 'trade', label: '{trade}', desc: 'the trade' },
+  { key: 'first_name', label: '{first_name}', desc: 'the contact' },
   { key: 'signoff', label: '{signoff}', desc: 'your name' },
 ];
 
@@ -16,7 +17,7 @@ const INPUT =
   'min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-tint)]';
 
 function Label({ children }: { children: React.ReactNode }) {
-  return <div className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">{children}</div>;
+  return <div className="mb-1.5 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">{children}</div>;
 }
 
 export function TemplatesSettings() {
@@ -25,14 +26,13 @@ export function TemplatesSettings() {
   const vars = {
     project: '1307 Live Oak',
     trade: 'Drywall',
+    first_name: 'Dale',
     signoff: profile.signOff || profile.firstName || 'CM',
   };
 
   const sampleItems = ['1. Replace baseboard at living room', '2. Missing caulking under stairs'];
 
   const emailBody = [
-    `Hi ${vars.trade},`,
-    '',
     tplReplace(profile.emailIntro, vars),
     '',
     ...sampleItems,
@@ -46,7 +46,7 @@ export function TemplatesSettings() {
     <div className="pb-8">
       <TopBar title="Message Templates" back />
 
-      <p className="-mt-4 mb-4 text-[13px] leading-5 text-[var(--text-2)]">
+      <p className="-mt-4 mb-4 text-[0.8125rem] leading-5 text-[var(--text-2)]">
         Set how your punch lists read when you send them. These fill in automatically each time.
       </p>
 
@@ -87,12 +87,12 @@ export function TemplatesSettings() {
 
           <div className="mt-4 overflow-hidden rounded-xl border border-[var(--border)]">
             <div className="bg-[var(--card-2)] px-3 py-2 border-b border-[var(--border)] space-y-0.5">
-              <div className="text-[11px] text-[var(--text-3)]">To: <span className="text-[var(--text)]">{vars.trade}</span></div>
-              <div className="text-[11px] text-[var(--text-3)] truncate">
+              <div className="text-[0.6875rem] text-[var(--text-3)]">To: <span className="text-[var(--text)]">{vars.trade}</span></div>
+              <div className="text-[0.6875rem] text-[var(--text-3)] truncate">
                 Subject: <span className="text-[var(--text)] font-semibold">{tplReplace(profile.emailSubject, vars)}</span>
               </div>
             </div>
-            <pre className="p-3 text-[13px] text-[var(--text)] whitespace-pre-wrap font-sans leading-relaxed">{emailBody}</pre>
+            <pre className="p-3 text-[0.8125rem] text-[var(--text)] whitespace-pre-wrap font-sans leading-relaxed">{emailBody}</pre>
           </div>
         </div>
 
@@ -119,7 +119,7 @@ export function TemplatesSettings() {
           <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--card-2)] p-3">
             <div className="flex justify-end">
               <div className="max-w-[88%] bg-[var(--accent)] text-white rounded-2xl rounded-br-md px-3.5 py-2.5">
-                <pre className="text-[13px] whitespace-pre-wrap font-sans leading-relaxed">{textBody}</pre>
+                <pre className="text-[0.8125rem] whitespace-pre-wrap font-sans leading-relaxed">{textBody}</pre>
               </div>
             </div>
           </div>

@@ -38,6 +38,10 @@ export interface DashboardFeedItem {
 
 export interface DashboardSummary {
   heroes: {
+    openItems: number;
+    priorityItems: number;
+    closedThisWeek: number;
+    avgDaysOpen: number | null;
     activeHomes: number;
     completedThisMonth: number;
     completedThisQuarter: number;
@@ -67,6 +71,7 @@ export interface PunchItem {
   notes: string;
   sendDate: string | null;
   dueDate: string | null;
+  completedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   tradeSteps?: TradeStep[];

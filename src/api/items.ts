@@ -1,6 +1,13 @@
 import { api } from './client';
 import type { PunchItem } from '../types';
 
+export interface TradeStepScheduleInput {
+  id?: string;
+  trade: string;
+  note: string;
+  dueDate?: string | null;
+}
+
 export function createItemsBulk(items: {
   projectId: string;
   text: string;
@@ -27,7 +34,8 @@ export function updateItem(id: string, data: Partial<PunchItem>) {
 export function saveTradeSteps(
   id: string,
   data: {
-    steps: string[];
+    // String steps remain accepted by the server for older clients.
+    steps: TradeStepScheduleInput[];
     assignee?: string;
     notes?: string;
     sendDate?: string | null;

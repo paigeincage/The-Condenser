@@ -130,6 +130,7 @@ model PunchItem {
   notes        String   @default("")
   sendDate     String?  @map("send_date")
   dueDate      String?  @map("due_date")
+  completedAt  DateTime? @map("completed_at")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 

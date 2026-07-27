@@ -126,7 +126,7 @@ export function CommunitiesSettings() {
                       </div>
                     </div>
                     {c.isDefault && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-mar bg-mar-l px-2 py-0.5 rounded">
+                      <span className="text-[0.625rem] font-bold uppercase tracking-wider text-mar bg-mar-l px-2 py-0.5 rounded">
                         Default
                       </span>
                     )}
