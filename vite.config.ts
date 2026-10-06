@@ -27,6 +27,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg}'],
+        globIgnores: ['mockups.html'],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\./i,
