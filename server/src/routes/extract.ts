@@ -11,6 +11,8 @@ import { extractPdfText, type PdfContent } from '../services/pdf-text.js';
 import { extractFromPdf, extractFromImage, extractFromText } from '../services/vision-extract.js';
 import { classifyTextItems } from '../services/text-classify.js';
 import { readSpreadsheetRows } from '../services/spreadsheet.js';
+import { parseStructuredInspectionReport } from '../services/structured-report.js';
+import { mapExtractionError } from '../services/extraction-errors.js';
 
 export const extractRouter = Router();
 
@@ -63,10 +65,8 @@ extractRouter.post('/:fileId', async (req, res) => {
     const mime = file.mimeType.toLowerCase();
 
     if (mime === 'application/pdf') {
-      // ── PDF: Try local text extraction first (cheap, fast). If the PDF has no
-      //    usable text layer (scanned) OR local parsing/text extraction fails for
-      //    ANY reason, fall through to sending the raw PDF to Claude, which reads
-      //    both text-based and scanned PDFs natively. ──
+      // PDF: Try local text extraction first. Only PDFs without usable local
+      // text fall through to the native document/vision path.
       let pdfContent: PdfContent | null = null;
       try {
         pdfContent = await extractPdfText(file.storagePath);
@@ -76,15 +76,33 @@ extractRouter.post('/:fileId', async (req, res) => {
       }
 
       if (pdfContent?.hasRichText) {
-        console.log(`[Extract] PDF has rich text (${pdfContent.text.length} chars), using text extraction`);
-        try {
-          items = await extractFromText(pdfContent.text, feedback);
-        } catch (err) {
-          console.warn(`[Extract] Text-based extraction failed, falling back to Claude PDF:`, err);
-        }
-      }
+        const structuredItems = parseStructuredInspectionReport(pdfContent.text);
 
-      if (!items) {
+        if (structuredItems.length > 0) {
+          console.log(`[Extract] Parsed ${structuredItems.length} structured inspection items locally`);
+          const classified = await classifyTextItems(
+            structuredItems.map((item) => item.text),
+            feedback,
+          );
+          items = classified.map((item, index) => {
+            const source = structuredItems[index]!;
+            return {
+              text: item.text,
+              trade: item.trade,
+              priority: item.priority === 'normal' && source.severity === 'major'
+                ? 'elevated' as const
+                : item.priority,
+              location: source.location,
+              repaired: false,
+            };
+          });
+        } else {
+          console.log(`[Extract] PDF has rich text (${pdfContent.text.length} chars), using AI text extraction`);
+          // A readable-text classification failure is not evidence that the PDF
+          // is scanned. Let the outer handler report the real provider failure.
+          items = await extractFromText(pdfContent.text, feedback);
+        }
+      } else {
         // Claude's PDF input limits: ~32 MB request, 100 pages.
         const sizeBytes = fs.statSync(file.storagePath).size;
         if (sizeBytes > 30 * 1024 * 1024) {
@@ -186,6 +204,7 @@ extractRouter.post('/:fileId', async (req, res) => {
       where: { id: fileId },
       data: { extractionStatus: 'failed' },
     });
-    res.status(500).json({ error: 'Extraction failed', detail: String(err) });
+    const response = mapExtractionError(err);
+    res.status(response.status).json(response.body);
   }
 });

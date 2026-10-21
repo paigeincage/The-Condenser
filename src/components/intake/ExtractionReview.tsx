@@ -98,7 +98,7 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
         <div className="app-card text-center py-10">
           <p className="mb-1 text-base font-semibold text-[var(--text)]">No items extracted</p>
           <p className="text-xs leading-relaxed text-[var(--text-2)]">
-            Claude didn't find any punch items. Upload a different file, or go back and
+            No punch items were found. Upload a different file, or go back and
             add items manually from the project page.
           </p>
         </div>

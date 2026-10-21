@@ -36,6 +36,8 @@ export function Intake() {
     try {
       const { files: uploaded } = await uploadFiles(projectId, files, projectAddress);
       const allItems: ReviewItem[] = [];
+      let successfulFiles = 0;
+      let failedFiles = 0;
 
       for (const uf of uploaded) {
         setExtractProgress(`Extracting: ${uf.originalName}...`);
@@ -49,18 +51,30 @@ export function Intake() {
               fileName: uf.originalName,
             }))
           );
+          successfulFiles += 1;
         } catch (err) {
+          failedFiles += 1;
           addToast(`Failed: ${uf.originalName} — ${err}`, 'error');
         }
       }
 
+      if (successfulFiles === 0) return;
+
       setReviewItems(allItems);
       setShowReview(true);
-      addToast(`Extracted ${allItems.length} items`, 'success');
+      if (failedFiles > 0) {
+        addToast(
+          `Extracted ${allItems.length} items from ${successfulFiles} file(s); ${failedFiles} failed`,
+          'info',
+        );
+      } else {
+        addToast(`Extracted ${allItems.length} items`, 'success');
+      }
     } catch (err) {
       addToast(`Upload failed: ${err}`, 'error');
     } finally {
       setExtracting(false);
+      setExtractProgress('');
     }
   };
 

@@ -56,6 +56,8 @@ export function NewProject() {
     try {
       const { files: uploaded } = await uploadFiles(projectId, files);
       const allItems: ReviewItem[] = [];
+      let successfulFiles = 0;
+      let failedFiles = 0;
       for (const uf of uploaded) {
         setExtractProgress(`Extracting: ${uf.originalName}…`);
         try {
@@ -67,13 +69,25 @@ export function NewProject() {
             fileName: uf.originalName,
           }));
           allItems.push(...items);
+          successfulFiles += 1;
         } catch (err) {
+          failedFiles += 1;
           addToast(`Failed to extract ${uf.originalName}: ${err}`, 'error');
         }
       }
+
+      if (successfulFiles === 0) return;
+
       setReviewItems(allItems);
       setStep('review');
-      addToast(`Extracted ${allItems.length} items from ${uploaded.length} file(s)`, 'success');
+      if (failedFiles > 0) {
+        addToast(
+          `Extracted ${allItems.length} items from ${successfulFiles} file(s); ${failedFiles} failed`,
+          'info',
+        );
+      } else {
+        addToast(`Extracted ${allItems.length} items from ${successfulFiles} file(s)`, 'success');
+      }
     } catch (err) {
       addToast(`Upload failed: ${err}`, 'error');
     } finally {
