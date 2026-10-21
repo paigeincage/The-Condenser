@@ -1,18 +1,8 @@
 import { useState, useRef, useCallback } from 'react';
 import { Upload, X, FileText } from 'lucide-react';
+import { selectSourceFiles } from './sourceFileValidation';
 
 const ACCEPT = '.pdf,.doc,.docx,.xlsx,.xlsm,.csv,.txt,.jpg,.jpeg,.png,.webp';
-const ACCEPT_TYPES = new Set([
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'text/plain',
-  'text/csv',
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-]);
 
 interface DropZoneProps {
   files: File[];
@@ -22,20 +12,23 @@ interface DropZoneProps {
 
 export function DropZone({ files, onFilesChange, disabled }: DropZoneProps) {
   const [dragging, setDragging] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const addFiles = useCallback(
     (incoming: FileList | null) => {
       if (!incoming) return;
-      const valid = Array.from(incoming).filter(
-        (f) => ACCEPT_TYPES.has(f.type) || f.name.match(/\.(pdf|docx?|xlsx|xlsm|csv|txt|jpe?g|png|webp)$/i)
-      );
-      onFilesChange([...files, ...valid]);
+      const result = selectSourceFiles(files, Array.from(incoming));
+      setValidationError(result.error);
+      if (result.accepted.length > 0) {
+        onFilesChange([...files, ...result.accepted]);
+      }
     },
     [files, onFilesChange]
   );
 
   const removeFile = (index: number) => {
+    setValidationError(null);
     onFilesChange(files.filter((_, i) => i !== index));
   };
 
@@ -81,7 +74,10 @@ export function DropZone({ files, onFilesChange, disabled }: DropZoneProps) {
           accept={ACCEPT}
           multiple
           className="hidden"
-          onChange={(e) => addFiles(e.target.files)}
+          onChange={(e) => {
+            addFiles(e.target.files);
+            e.target.value = '';
+          }}
         />
 
         <div className="flex flex-col items-center gap-3">
@@ -99,11 +95,20 @@ export function DropZone({ files, onFilesChange, disabled }: DropZoneProps) {
               {dragging ? 'Drop files here' : 'Drop files or tap to browse'}
             </p>
             <p className="mt-1 text-xs leading-5 text-[var(--text-2)]">
-              PDF, DOCX, XLSX, images — we'll extract the punch items
+              PDF, DOCX, XLSX, images &mdash; 64 MB each, 20 files max
             </p>
           </div>
         </div>
       </div>
+
+      {validationError && (
+        <p
+          role="alert"
+          className="rounded-lg border border-[var(--red)]/20 bg-[var(--red)]/5 px-3 py-2 text-xs font-medium text-[var(--red)]"
+        >
+          {validationError}
+        </p>
+      )}
 
       {files.length > 0 && (
         <div className="space-y-2">

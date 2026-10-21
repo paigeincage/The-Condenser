@@ -15,6 +15,10 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.status = status;
   }
+
+  override toString(): string {
+    return this.message;
+  }
 }
 
 export class SessionChangedError extends Error {
@@ -59,6 +63,24 @@ function assertSessionStillCurrent(session: AuthSessionSnapshot | null): void {
   if (session && !isCurrentSession(session)) throw new SessionChangedError();
 }
 
+export function responseErrorMessage(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== 'object') return fallback;
+
+  const body = payload as { error?: unknown; detail?: unknown };
+  const error = typeof body.error === 'string' && body.error.trim() ? body.error.trim() : null;
+  const detail = typeof body.detail === 'string' && body.detail.trim()
+    ? body.detail.trim().replace(/^Error:\s*/i, '')
+    : null;
+
+  if (detail && (!error || error === 'Extraction failed')) return detail;
+  return error || detail || fallback;
+}
+
+async function readResponseError(res: Response, fallback: string): Promise<string> {
+  const payload: unknown = await res.json().catch(() => null);
+  return responseErrorMessage(payload, fallback);
+}
+
 async function fetchForSession(
   url: string,
   init: RequestInit,
@@ -93,9 +115,9 @@ export async function api<T>(path: string, options?: RequestInit): Promise<T> {
   if (res.status === 401) await handleUnauthorized(session);
   assertSessionStillCurrent(session);
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }));
+    const message = await readResponseError(res, `API error ${res.status}`);
     assertSessionStillCurrent(session);
-    throw new ApiError(err.error || `API error ${res.status}`, res.status);
+    throw new ApiError(message, res.status);
   }
   const data = await res.json() as T;
   assertSessionStillCurrent(session);
@@ -113,9 +135,9 @@ export async function apiUpload<T>(path: string, formData: FormData): Promise<T>
   if (res.status === 401) await handleUnauthorized(session);
   assertSessionStillCurrent(session);
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }));
+    const message = await readResponseError(res, `Upload error ${res.status}`);
     assertSessionStillCurrent(session);
-    throw new ApiError(err.error || `Upload error ${res.status}`, res.status);
+    throw new ApiError(message, res.status);
   }
   const data = await res.json() as T;
   assertSessionStillCurrent(session);
@@ -132,9 +154,9 @@ export async function apiBlob(path: string): Promise<Blob> {
   if (res.status === 401) await handleUnauthorized(session);
   assertSessionStillCurrent(session);
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: res.statusText }));
+    const message = await readResponseError(res, `API error ${res.status}`);
     assertSessionStillCurrent(session);
-    throw new ApiError(err.error || `API error ${res.status}`, res.status);
+    throw new ApiError(message, res.status);
   }
   const blob = await res.blob();
   assertSessionStillCurrent(session);

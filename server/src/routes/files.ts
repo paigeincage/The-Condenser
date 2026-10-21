@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
-import { upload } from '../middleware/upload.js';
+import { uploadSourceFiles } from '../middleware/upload.js';
 
 export const filesRouter = Router();
 
 // Upload one or more files to a project (must be owned by the authenticated user)
 // Note: projectFolder must come BEFORE files in the FormData so multer can use it for destination
-filesRouter.post('/upload', upload.array('files', 20), async (req, res) => {
+filesRouter.post('/upload', uploadSourceFiles, async (req, res) => {
   const { projectId } = req.body;
   const userId = req.user!.userId;
 
