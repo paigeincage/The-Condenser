@@ -1,6 +1,5 @@
 const ACCEPT_TYPES = new Set([
   'application/pdf',
-  'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'text/plain',
@@ -20,7 +19,7 @@ interface FileSelectionResult {
 
 function isAcceptedType(file: File): boolean {
   return ACCEPT_TYPES.has(file.type)
-    || /\.(pdf|docx?|xlsx|xlsm|csv|txt|jpe?g|png|webp)$/i.test(file.name);
+    || /\.(pdf|docx|xlsx|xlsm|csv|txt|jpe?g|png|webp)$/i.test(file.name);
 }
 
 export function selectSourceFiles(

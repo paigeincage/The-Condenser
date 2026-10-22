@@ -1,9 +1,8 @@
 // ═══════════════════════════════════════════════
 // THE CONDENSER — PDF Text Extraction
 // Strategy: Extract text via pdf-parse v2 (pure JS, pdfjs-based).
-// If the text is rich enough, the caller sends it to Claude as text.
-// If not (scanned doc) — or if this throws — the caller falls back to
-// sending the raw PDF to Claude as a native document block.
+// Native text is always preferred. Sparse pages can be rendered and sent to
+// the local OCR service without using a paid AI provider.
 // ═══════════════════════════════════════════════
 
 import fs from 'fs';
@@ -13,6 +12,8 @@ export interface PdfContent {
   text: string;
   pageCount: number;
   hasRichText: boolean;
+  pages: Array<{ pageNumber: number; text: string }>;
+  sparsePageNumbers: number[];
 }
 
 /**
@@ -27,11 +28,19 @@ export async function extractPdfText(filePath: string): Promise<PdfContent> {
     const result = await parser.getText();
     const pageCount = result.total ?? 0;
 
+    const pages = result.pages.map((page) => ({
+      pageNumber: page.num,
+      text: page.text,
+    }));
+    const sparsePageNumbers = pages
+      .filter((page) => page.text.replace(/\s+/g, '').length < 40)
+      .map((page) => page.pageNumber);
+
     // Consider text "rich" if we get at least 50 chars per page on average
     const avgCharsPerPage = result.text.length / Math.max(pageCount, 1);
     const hasRichText = avgCharsPerPage > 50;
 
-    return { text: result.text, pageCount, hasRichText };
+    return { text: result.text, pageCount, hasRichText, pages, sparsePageNumbers };
   } finally {
     await parser.destroy();
   }

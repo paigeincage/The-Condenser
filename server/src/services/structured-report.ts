@@ -27,6 +27,9 @@ function isReportChrome(line: string): boolean {
 export function parseStructuredInspectionReport(text: string): StructuredInspectionItem[] {
   const items: StructuredInspectionItem[] = [];
   const headerNumbers: number[] = [];
+  const hasReportSignature = /home complete confirmation/i.test(text);
+  const declaredTotalMatch = text.match(/total issues:\s*(\d{1,4})/i);
+  const declaredTotal = declaredTotalMatch ? Number.parseInt(declaredTotalMatch[1]!, 10) : null;
   let current: { number: number; location: string; description: string[] } | null = null;
 
   for (const rawLine of text.split(/\r?\n/)) {
@@ -71,6 +74,13 @@ export function parseStructuredInspectionReport(text: string): StructuredInspect
   const hasEnoughItems = items.length >= MIN_RELIABLE_ITEM_COUNT;
   const everyHeaderCompleted = items.length === headerNumbers.length;
   const hasContiguousNumbers = headerNumbers.every((number, index) => number === index + 1);
+  const matchesDeclaredTotal = declaredTotal !== null && declaredTotal === items.length;
 
-  return hasEnoughItems && everyHeaderCompleted && hasContiguousNumbers ? items : [];
+  return hasReportSignature
+    && matchesDeclaredTotal
+    && hasEnoughItems
+    && everyHeaderCompleted
+    && hasContiguousNumbers
+    ? items
+    : [];
 }

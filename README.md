@@ -5,7 +5,7 @@ Condenser Unified combines the production Condenser punch-list platform with the
 ## Included workflows
 
 - Authenticated projects, punch lists, contacts, and per-user data isolation
-- PDF, document, spreadsheet, and photo extraction with Claude
+- PDF, DOCX, spreadsheet, text, and document-image extraction with deterministic rules and bundled offline OCR (no AI credits)
 - Browser voice transcription followed by Claude classification and review
 - Guided phone-camera walks that pair each photo with a spoken or typed issue
 - Persistent walk sessions and item photos
@@ -20,6 +20,8 @@ Condenser Unified combines the production Condenser punch-list platform with the
 
 - Phone camera capture is real and requires HTTPS outside localhost.
 - Voice uses the browser Speech Recognition API and sends only the transcript to the Condenser extraction endpoint.
+- File extraction recognizes validated inspection-report profiles, structured tables, and explicit punch lists. Unknown PDF layouts are rejected instead of returning a misleading partial list.
+- Scanned PDFs can OCR up to eight sparse pages per extraction. Ordinary jobsite photos without readable text still require a typed or spoken issue description.
 - The Meta path is a simulation until a supported Meta device SDK, application credentials, and device-link flow are supplied.
 - Email and texting open the user's configured mail/SMS application. Automated provider delivery is not enabled without provider credentials and consent/audit requirements.
 - The home-build playbook is a planning aid, not a substitute for approved plans, local codes, permit requirements, inspections, licensed professionals, or site-specific safety decisions.

@@ -6,7 +6,25 @@ interface ExtractionErrorResponse {
   };
 }
 
+export class ExtractionInputError extends Error {
+  constructor(
+    message: string,
+    public readonly code: string,
+    public readonly status = 422,
+  ) {
+    super(message);
+    this.name = 'ExtractionInputError';
+  }
+}
+
 export function mapExtractionError(error: unknown): ExtractionErrorResponse {
+  if (error instanceof ExtractionInputError) {
+    return {
+      status: error.status,
+      body: { error: error.message, code: error.code },
+    };
+  }
+
   const message = error instanceof Error ? error.message : String(error);
   const lower = message.toLowerCase();
 
@@ -46,6 +64,16 @@ export function mapExtractionError(error: unknown): ExtractionErrorResponse {
       body: {
         error: message,
         code: 'PDF_SCAN_LIMIT',
+      },
+    };
+  }
+
+  if (lower.includes('password') || lower.includes('encrypted')) {
+    return {
+      status: 422,
+      body: {
+        error: 'This PDF is password-protected. Save an unlocked copy and upload it again.',
+        code: 'PDF_PASSWORD_REQUIRED',
       },
     };
   }

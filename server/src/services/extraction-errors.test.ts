@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { mapExtractionError } from './extraction-errors';
+import { ExtractionInputError, mapExtractionError } from './extraction-errors';
 
 describe('extraction error mapping', () => {
+  it('preserves safe local input errors', () => {
+    expect(mapExtractionError(new ExtractionInputError(
+      'No reliable punch items were found.',
+      'NO_ITEMS_FOUND',
+    ))).toEqual({
+      status: 422,
+      body: {
+        error: 'No reliable punch items were found.',
+        code: 'NO_ITEMS_FOUND',
+      },
+    });
+  });
   it('reports exhausted provider credits without blaming the PDF', () => {
     expect(mapExtractionError(new Error('Your credit balance is too low to access the Anthropic API.')))
       .toEqual({

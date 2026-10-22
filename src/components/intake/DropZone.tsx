@@ -2,7 +2,7 @@ import { useState, useRef, useCallback } from 'react';
 import { Upload, X, FileText } from 'lucide-react';
 import { selectSourceFiles } from './sourceFileValidation';
 
-const ACCEPT = '.pdf,.doc,.docx,.xlsx,.xlsm,.csv,.txt,.jpg,.jpeg,.png,.webp';
+const ACCEPT = '.pdf,.docx,.xlsx,.xlsm,.csv,.txt,.jpg,.jpeg,.png,.webp';
 
 interface DropZoneProps {
   files: File[];
@@ -96,6 +96,9 @@ export function DropZone({ files, onFilesChange, disabled }: DropZoneProps) {
             </p>
             <p className="mt-1 text-xs leading-5 text-[var(--text-2)]">
               PDF, DOCX, XLSX, images &mdash; 64 MB each, 20 files max
+            </p>
+            <p className="mt-0.5 text-[11px] font-medium text-[var(--text-3)]">
+              Built-in extraction &mdash; no AI credits required
             </p>
           </div>
         </div>
