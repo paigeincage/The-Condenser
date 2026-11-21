@@ -15,10 +15,10 @@ function cellText(value: CellValue): string {
 }
 
 /** Read supported spreadsheet rows without SheetJS's unpatched parser surface. */
-export async function readSpreadsheetRows(
+export async function readSpreadsheetTables(
   filePath: string,
   firstSheetOnly = false,
-): Promise<string[][]> {
+): Promise<string[][][]> {
   const workbook = new ExcelJS.Workbook();
   const ext = path.extname(filePath).toLowerCase();
   if (ext === '.csv' || ext === '.tsv' || ext === '.txt') {
@@ -29,13 +29,26 @@ export async function readSpreadsheetRows(
     await workbook.xlsx.readFile(filePath);
   }
 
-  const rows: string[][] = [];
   const sheets = firstSheetOnly ? workbook.worksheets.slice(0, 1) : workbook.worksheets;
-  for (const sheet of sheets) {
+  return sheets.map((sheet) => {
+    const rows: string[][] = [];
     sheet.eachRow({ includeEmpty: false }, (row) => {
       const values = Array.isArray(row.values) ? row.values.slice(1) : [];
       rows.push(values.map((value) => cellText(value as CellValue).trim()));
     });
-  }
-  return rows;
+    return rows;
+  });
+}
+
+/**
+ * Flattened compatibility view used by imports that intentionally read one
+ * table. Extraction uses readSpreadsheetTables so worksheet boundaries are
+ * never lost.
+ */
+export async function readSpreadsheetRows(
+  filePath: string,
+  firstSheetOnly = false,
+): Promise<string[][]> {
+  const tables = await readSpreadsheetTables(filePath, firstSheetOnly);
+  return tables.flat();
 }

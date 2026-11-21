@@ -406,31 +406,43 @@ export function extractLocalTableCandidates(rows: string[][]): LocalExtractionRe
   const nonEmpty = rows.filter((row) => row.some((cell) => cleanLine(cell)));
   if (nonEmpty.length === 0) return { items: [], strategy: 'none' };
 
-  let headerRow = -1;
-  let descriptionColumn = -1;
-  for (let index = 0; index < Math.min(nonEmpty.length, 10); index++) {
-    const headers = nonEmpty[index]!.map(normalizedHeader);
-    const candidate = findHeaderIndex(headers, DESCRIPTION_HEADERS);
-    if (candidate >= 0) {
-      headerRow = index;
-      descriptionColumn = candidate;
-      break;
-    }
-  }
-
-  const headers = headerRow >= 0 ? nonEmpty[headerRow]!.map(normalizedHeader) : [];
-  const locationColumn = findHeaderIndex(headers, LOCATION_HEADERS);
-  const statusColumn = findHeaderIndex(headers, STATUS_HEADERS);
-  const severityColumn = findHeaderIndex(headers, SEVERITY_HEADERS);
-  const tradeColumn = findHeaderIndex(headers, TRADE_HEADERS);
   const items: LocalTextCandidate[] = [];
+  let descriptionColumn = -1;
+  let locationColumn = -1;
+  let statusColumn = -1;
+  let severityColumn = -1;
+  let tradeColumn = -1;
+  const hasRecognizedHeader = nonEmpty.some((row) =>
+    findHeaderIndex(row.map(normalizedHeader), DESCRIPTION_HEADERS) >= 0,
+  );
 
-  for (let index = headerRow + 1; index < nonEmpty.length; index++) {
-    const row = nonEmpty[index]!.map(cleanLine);
+  for (const sourceRow of nonEmpty) {
+    const row = sourceRow.map(cleanLine);
+    const headers = row.map(normalizedHeader);
+    const nextDescriptionColumn = findHeaderIndex(headers, DESCRIPTION_HEADERS);
+
+    // readSpreadsheetRows concatenates worksheets. Treat every recognized
+    // header as a new table so a later sheet can use a different column order,
+    // and never emit that sheet's header as a punch item.
+    if (nextDescriptionColumn >= 0) {
+      descriptionColumn = nextDescriptionColumn;
+      locationColumn = findHeaderIndex(headers, LOCATION_HEADERS);
+      statusColumn = findHeaderIndex(headers, STATUS_HEADERS);
+      severityColumn = findHeaderIndex(headers, SEVERITY_HEADERS);
+      tradeColumn = findHeaderIndex(headers, TRADE_HEADERS);
+      continue;
+    }
+
+    // If the workbook contains a recognized table, ignore title/preamble rows
+    // before its first header. For a genuinely headerless file, retain only
+    // conservative, actionable rows instead of turning arbitrary tabular data
+    // (for example a contacts list) into punch items.
+    if (hasRecognizedHeader && descriptionColumn < 0) continue;
     const text = descriptionColumn >= 0
       ? row[descriptionColumn] ?? ''
       : row.filter(Boolean).join(' — ');
     if (!text || isPositiveOnly(text) || /^(?:n\/?a|none|pass|passed)$/i.test(text)) continue;
+    if (!hasRecognizedHeader && !isPotentialIssue(text)) continue;
 
     const location = locationColumn >= 0 ? row[locationColumn] || null : null;
     const status = statusColumn >= 0 ? row[statusColumn] ?? '' : '';

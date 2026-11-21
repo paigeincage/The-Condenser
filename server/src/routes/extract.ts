@@ -8,10 +8,11 @@ import path from 'node:path';
 import { prisma } from '../lib/prisma.js';
 import { extractPdfText } from '../services/pdf-text.js';
 import { classifyTextItems } from '../services/text-classify.js';
-import { readSpreadsheetRows } from '../services/spreadsheet.js';
+import { readSpreadsheetTables } from '../services/spreadsheet.js';
 import {
   extractLocalTableCandidates,
   extractLocalTextCandidates,
+  type LocalExtractionResult,
   type LocalTextCandidate,
 } from '../services/local-document-extract.js';
 import { LocalOcrError, ocrImageBuffer, ocrPdfBuffer } from '../services/local-ocr.js';
@@ -99,12 +100,31 @@ function noItemsError(kind = 'file'): ExtractionInputError {
   );
 }
 
+async function extractSpreadsheetCandidates(filePath: string): Promise<LocalExtractionResult> {
+  const tables = await readSpreadsheetTables(filePath);
+  const items = tables.flatMap((rows) => extractLocalTableCandidates(rows).items);
+  return { items, strategy: items.length > 0 ? 'table' : 'none' };
+}
+
 function wrapOcrError(error: unknown): never {
   if (error instanceof LocalOcrError) {
     const status = error.code === 'OCR_ASSETS_MISSING' ? 503 : 422;
     throw new ExtractionInputError(error.message, error.code, status);
   }
   throw error;
+}
+
+/**
+ * Strict confirmation reports validate their declared total and contiguous
+ * issue numbers, so sparse pages cannot hide additional issues once that
+ * profile succeeds. Other PDF profiles may be only partly native-text and
+ * must merge OCR text before their result is considered complete.
+ */
+export function shouldOcrSparsePdfPages(
+  nativeResult: LocalExtractionResult,
+  sparsePageCount: number,
+): boolean {
+  return sparsePageCount > 0 && nativeResult.strategy !== 'structured-confirmation';
 }
 
 extractRouter.post('/:fileId', async (req, res) => {
@@ -159,7 +179,7 @@ extractRouter.post('/:fileId', async (req, res) => {
       // extraction result.
       let localResult = extractLocalTextCandidates(pdfContent.text, { allowGeneric: false });
 
-      if (localResult.items.length === 0 && pdfContent.sparsePageNumbers.length > 0) {
+      if (shouldOcrSparsePdfPages(localResult, pdfContent.sparsePageNumbers.length)) {
         try {
           const buffer = fs.readFileSync(file.storagePath);
           const ocr = await ocrPdfBuffer(buffer, pdfContent.sparsePageNumbers);
@@ -168,9 +188,21 @@ extractRouter.post('/:fileId', async (req, res) => {
             .map((page) => ocrByPage.get(page.pageNumber) || page.text)
             .join('\n\n');
           const fullyScanned = pdfContent.sparsePageNumbers.length === pdfContent.pageCount;
-          localResult = extractLocalTextCandidates(combinedText, {
+          const combinedResult = extractLocalTextCandidates(combinedText, {
             allowGeneric: fullyScanned,
           });
+
+          // OCR noise must never make an already recognized native result
+          // silently smaller. Failing here is safer than presenting an
+          // incomplete punch list as a successful extraction.
+          if (combinedResult.items.length < localResult.items.length) {
+            throw new ExtractionInputError(
+              'Some scanned PDF pages could not be merged reliably with the readable pages. Split the scanned pages into a smaller PDF and try again.',
+              'MIXED_PDF_INCOMPLETE',
+            );
+          }
+
+          localResult = combinedResult;
           ocrUsed = true;
         } catch (error) {
           wrapOcrError(error);
@@ -222,16 +254,14 @@ extractRouter.post('/:fileId', async (req, res) => {
       mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
       || ['.xlsx', '.xlsm'].includes(extension)
     ) {
-      const rows = await readSpreadsheetRows(file.storagePath);
-      const localResult = extractLocalTableCandidates(rows);
+      const localResult = await extractSpreadsheetCandidates(file.storagePath);
       candidates = localResult.items;
       strategy = localResult.strategy;
 
     } else if (mime === 'text/csv' || extension === '.csv') {
       // ExcelJS handles quoted and multiline CSV cells; splitting on newlines
       // would corrupt valid CSV records.
-      const rows = await readSpreadsheetRows(file.storagePath);
-      const localResult = extractLocalTableCandidates(rows);
+      const localResult = await extractSpreadsheetCandidates(file.storagePath);
       candidates = localResult.items;
       strategy = localResult.strategy;
 

@@ -14,15 +14,18 @@ describe('extraction error mapping', () => {
       },
     });
   });
-  it('reports exhausted provider credits without blaming the PDF', () => {
-    expect(mapExtractionError(new Error('Your credit balance is too low to access the Anthropic API.')))
-      .toEqual({
-        status: 503,
-        body: {
-          error: 'AI extraction is unavailable because the Anthropic API account is out of credits. Add credits or update the API key, then try again.',
-          code: 'AI_CREDITS_REQUIRED',
-        },
-      });
+  it.each([
+    'Your credit balance is too low to access the provider API.',
+    'The API key failed authentication.',
+    'The upstream service is overloaded or rate limited.',
+  ])('does not surface obsolete provider guidance for unexpected errors: %s', (message) => {
+    expect(mapExtractionError(new Error(message))).toEqual({
+      status: 500,
+      body: {
+        error: 'The file was read, but its punch items could not be extracted. Please try again.',
+        code: 'EXTRACTION_FAILED',
+      },
+    });
   });
 
   it('keeps scanned PDF limits actionable', () => {
@@ -30,6 +33,16 @@ describe('extraction error mapping', () => {
     expect(mapExtractionError(new Error(message))).toEqual({
       status: 422,
       body: { error: message, code: 'PDF_SCAN_LIMIT' },
+    });
+  });
+
+  it('turns encrypted PDF failures into safe, actionable guidance', () => {
+    expect(mapExtractionError(new Error('PDF is encrypted and requires a password'))).toEqual({
+      status: 422,
+      body: {
+        error: 'This PDF is password-protected. Save an unlocked copy and upload it again.',
+        code: 'PDF_PASSWORD_REQUIRED',
+      },
     });
   });
 

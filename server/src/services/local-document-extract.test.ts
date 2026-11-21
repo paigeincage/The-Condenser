@@ -127,6 +127,46 @@ Primary Bedroom
     ]);
   });
 
+  it('resets table columns at repeated worksheet headers', () => {
+    const result = extractLocalTableCandidates([
+      ['Item', 'Room', 'Status'],
+      ['Replace leaking faucet', 'Kitchen', 'Open'],
+      ['Room', 'Issue', 'Status'],
+      ['Bathroom', 'Patch cracked drywall', 'Completed'],
+    ]);
+
+    expect(result.items).toEqual([
+      expect.objectContaining({
+        text: 'Replace leaking faucet',
+        location: 'Kitchen',
+        repaired: false,
+      }),
+      expect.objectContaining({
+        text: 'Patch cracked drywall',
+        location: 'Bathroom',
+        repaired: true,
+      }),
+    ]);
+  });
+
+  it('rejects unrelated headerless tables but keeps actionable rows', () => {
+    const contacts = extractLocalTableCandidates([
+      ['Name', 'Email'],
+      ['Pat Painter', 'pat@example.com'],
+      ['Sam Smith', 'sam@example.com'],
+    ]);
+    expect(contacts).toEqual({ items: [], strategy: 'none' });
+
+    const punchList = extractLocalTableCandidates([
+      ['Kitchen', 'Replace leaking faucet'],
+      ['Hall', 'Patch cracked drywall'],
+    ]);
+    expect(punchList.items.map((item) => item.text)).toEqual([
+      'Kitchen — Replace leaking faucet',
+      'Hall — Patch cracked drywall',
+    ]);
+  });
+
   it('returns no items for unrelated narrative text', () => {
     const result = extractLocalTextCandidates(
       'This inspection report is for the benefit of the client and does not provide a warranty.',
