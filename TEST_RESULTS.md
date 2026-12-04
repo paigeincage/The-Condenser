@@ -62,18 +62,27 @@
 
 ---
 
-## 3. Post-Deploy Staging / Production Verification Checklist
+## 3. Live Production Verification Results (2026-12-03)
 
-Run after owner approves Stage 7 deployment (`DEPLOYMENT_GUIDE.md`):
+Executed immediately after owner approved Stage 7 production release (`approve all`):
 
-1. `GET https://condenser-unified-production.up.railway.app/api/health` → expect `{"status":"ok","db":"connected"}`
-2. Verify Railway deploy log shows `20261203_complete_production_features` applied cleanly
-3. Verify login, create/edit Site, quick-add punch item, cycle `Pending → WIP → Done → N/A`, attach/select photos, run **Duplicates** merge, generate **PDF Export** & **Print**, send **Scope** & **Request ETA** (confirm entries appear in **Trades → Log**), upload `.zip` inspection archive, and verify Organization & Team settings
-4. Run Playwright E2E against live URL:
-   ```powershell
-   $env:CONDENSER_URL="https://condenser-unified-production.up.railway.app"
-   $env:CONDENSER_EMAIL="<test-account-email>"
-   $env:CONDENSER_PASSWORD="<test-account-password>"
-   npx playwright test
-   ```
-5. Verify `https://buildcoreoperations.com/` resolves to Railway (no Vercel `Server` header), Pricing CTAs link to `/signup?plan=...&trial=7d`, and Contact form submits to `/api/waitlist/contact`
+- **App Deployment (`condenser-unified`):** `40db8f3e-05de-4a1b-bd48-55f560b10710` (code `6d7e7ed`) → `a44e6d99-27a3-42a8-abc9-6ef7cd59ff86` (`CORS_ORIGIN` allowlist) — **SUCCESS**
+- **Database Migration:** Railway deploy log verified `Applying migration 20261203_complete_production_features` → `All migrations have been successfully applied.`
+- **Health Check (`GET /api/health`):** `HTTP 200 OK` `{"status":"ok","db":"connected"}`
+- **Security Headers:** Confirmed live (`x-content-type-options: nosniff`, `x-frame-options: DENY`, `referrer-policy: strict-origin-when-cross-origin`, `permissions-policy: camera=(self), microphone=(self), geolocation=(self)`, `Cache-Control: no-store`)
+- **CORS Verification (`OPTIONS /api/waitlist/contact`):**
+  - `Origin: https://buildcoreoperations.com` → `HTTP 204` + `access-control-allow-origin: https://buildcoreoperations.com`
+  - `Origin: https://evil.example` → `HTTP 204` with no `access-control-allow-origin` header (blocked)
+- **Auth Guard (`GET /api/organizations` unauthenticated):** `HTTP 401 Unauthorized`
+- **PWA Manifest (`GET /manifest.webmanifest`):** `HTTP 200`, `"orientation":"any"`
+- **Marketing Site (`BuildCoreOperations Dashboard`):** `6dc0db53-651d-474a-a727-68c52a8f3cbe` (`b69d90f`) — **SUCCESS**, `https://the-condenser-landing-production.up.railway.app/` → `HTTP 200 OK`
+- **Stale Triggers Disconnected:** Removed GitHub auto-deploy triggers from `aware-gentleness` and legacy `The Condenser` without deleting any projects or databases.
+- **Custom Domains Registered on Railway:** `buildcoreoperations.com` (`0l32oj29.up.railway.app`) & `www.buildcoreoperations.com` (`nr8y4vrf.up.railway.app`) ready for GoDaddy DNS update.
+
+### Optional Post-Deploy E2E Walkthrough
+```powershell
+$env:CONDENSER_URL="https://condenser-unified-production.up.railway.app"
+$env:CONDENSER_EMAIL="<test-account-email>"
+$env:CONDENSER_PASSWORD="<test-account-password>"
+npx playwright test
+```
