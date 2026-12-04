@@ -17,36 +17,72 @@ model User {
   signOff   String   @default("") @map("sign_off")
   createdAt DateTime @default(now()) @map("created_at")
 
-  projects  Project[]
-  contacts  Contact[]                @relation("UserContacts")
-  templates Template[]               @relation("UserTemplates")
-  feedback  ClassificationFeedback[] @relation("UserFeedback")
+  projects       Project[]
+  contacts       Contact[]                @relation("UserContacts")
+  templates      Template[]               @relation("UserTemplates")
+  feedback       ClassificationFeedback[] @relation("UserFeedback")
+  memberships    OrganizationMember[]
+  communications CommunicationLog[]       @relation("UserCommunications")
 
   @@map("users")
 }
 
-model Project {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId      String   @map("user_id") @db.Uuid
-  address     String
-  community   String   @default("")
-  lot         String   @default("")
-  status      String   @default("active")
-  date        String   @default("")
-  stage       String   @default("Pre-construction")
-  startDate   String?  @map("start_date")
-  targetDate  String?  @map("target_date")
-  completedAt String?  @map("completed_at")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+model Organization {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
-  user  User          @relation(fields: [userId], references: [id])
-  items PunchItem[]
-  files SourceFile[]
-  walks WalkSession[]
-  playbook ProjectPlaybook?
+  members        OrganizationMember[]
+  projects       Project[]
+  contacts       Contact[]
+  templates      Template[]
+  communications CommunicationLog[]
+
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  role           String   @default("member")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("organization_members")
+}
+
+model Project {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  address        String
+  community      String   @default("")
+  lot            String   @default("")
+  status         String   @default("active")
+  date           String   @default("")
+  stage          String   @default("Pre-construction")
+  startDate      String?  @map("start_date")
+  targetDate     String?  @map("target_date")
+  completedAt    String?  @map("completed_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user           User               @relation(fields: [userId], references: [id])
+  organization   Organization?      @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  items          PunchItem[]
+  files          SourceFile[]
+  walks          WalkSession[]
+  playbook       ProjectPlaybook?
+  communications CommunicationLog[]
 
   @@index([userId])
+  @@index([organizationId])
   @@map("projects")
 }
 
@@ -89,7 +125,7 @@ model ProjectPlaybookTask {
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  playbook ProjectPlaybook       @relation(fields: [playbookId], references: [id], onDelete: Cascade)
+  playbook ProjectPlaybook        @relation(fields: [playbookId], references: [id], onDelete: Cascade)
   evidence PlaybookTaskEvidence[]
 
   @@unique([playbookId, templateTaskKey])
@@ -117,22 +153,25 @@ model PlaybookTaskEvidence {
 }
 
 model PunchItem {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId    String   @map("project_id") @db.Uuid
-  text         String
-  trade        String   @default("Uncategorized")
-  assignee     String   @default("")
-  status       String   @default("pending")
-  priority     String   @default("normal")
-  source       String   @default("Manual")
-  sourceFileId String?  @map("source_file_id") @db.Uuid
-  location     String   @default("")
-  notes        String   @default("")
-  sendDate     String?  @map("send_date")
-  dueDate      String?  @map("due_date")
-  completedAt  DateTime? @map("completed_at")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId      String    @map("project_id") @db.Uuid
+  text           String
+  trade          String    @default("Uncategorized")
+  assignee       String    @default("")
+  status         String    @default("pending")
+  priority       String    @default("normal")
+  source         String    @default("Manual")
+  sourceFileId   String?   @map("source_file_id") @db.Uuid
+  location       String    @default("")
+  notes          String    @default("")
+  sendDate       String?   @map("send_date")
+  dueDate        String?   @map("due_date")
+  etaRequestedAt DateTime? @map("eta_requested_at")
+  etaDate        String?   @map("eta_date")
+  etaStatus      String    @default("none") @map("eta_status")
+  completedAt    DateTime? @map("completed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
   project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
   sourceFile SourceFile? @relation(fields: [sourceFileId], references: [id])
@@ -187,6 +226,7 @@ model ItemPhoto {
 model Contact {
   id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId               String    @map("user_id") @db.Uuid
+  organizationId       String?   @map("organization_id") @db.Uuid
   name                 String
   email                String    @default("")
   phone                String    @default("")
@@ -197,9 +237,11 @@ model Contact {
   channelOverrideUntil DateTime? @map("channel_override_until")
   createdAt            DateTime  @default(now()) @map("created_at")
 
-  user User @relation("UserContacts", fields: [userId], references: [id])
+  user         User          @relation("UserContacts", fields: [userId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([organizationId])
   @@index([trade])
   @@index([name])
   @@map("contacts")
@@ -225,19 +267,49 @@ model SourceFile {
 }
 
 model Template {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  name      String
-  type      String
-  subject   String   @default("")
-  body      String   @db.Text
-  isDefault Boolean  @default(false) @map("is_default")
-  createdAt DateTime @default(now()) @map("created_at")
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  name           String
+  type           String
+  kind           String   @default("scope")
+  subject        String   @default("")
+  body           String   @db.Text
+  isDefault      Boolean  @default(false) @map("is_default")
+  createdAt      DateTime @default(now()) @map("created_at")
 
-  user User @relation("UserTemplates", fields: [userId], references: [id])
+  user         User          @relation("UserTemplates", fields: [userId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+  @@index([organizationId])
   @@map("templates")
+}
+
+model CommunicationLog {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  organizationId   String?  @map("organization_id") @db.Uuid
+  projectId        String?  @map("project_id") @db.Uuid
+  trade            String   @default("")
+  recipientName    String   @default("") @map("recipient_name")
+  recipientAddress String   @default("") @map("recipient_address")
+  channel          String
+  kind             String   @default("scope")
+  subject          String   @default("")
+  body             String   @db.Text
+  itemIds          String[] @default([]) @map("item_ids")
+  photoIds         String[] @default([]) @map("photo_ids")
+  sentAt           DateTime @default(now()) @map("sent_at")
+
+  user         User          @relation("UserCommunications", fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  project      Project?      @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([userId, sentAt])
+  @@index([organizationId, sentAt])
+  @@index([projectId, sentAt])
+  @@map("communication_logs")
 }
 
 model ClassificationFeedback {

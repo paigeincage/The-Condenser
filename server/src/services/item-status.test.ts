@@ -2,41 +2,47 @@ import { describe, expect, it } from 'vitest';
 import {
   completionPatchForStatusTransition,
   isPunchItemStatus,
-} from './item-status';
+} from './item-status.js';
 
-describe('punch-item completion timestamps', () => {
-  const now = new Date('2026-07-26T14:30:00.000Z');
-
-  it('stamps a real transition into done', () => {
-    expect(
-      completionPatchForStatusTransition('wip', 'done', now),
-    ).toEqual({ completedAt: now });
-  });
-
-  it('clears the timestamp when a completed item is reopened', () => {
-    expect(
-      completionPatchForStatusTransition('done', 'pending', now),
-    ).toEqual({ completedAt: null });
-  });
-
-  it('does not invent history for an item already marked done', () => {
-    expect(
-      completionPatchForStatusTransition('done', 'done', now),
-    ).toEqual({});
-    expect(
-      completionPatchForStatusTransition('done', undefined, now),
-    ).toEqual({});
-  });
-
-  it('does not touch the timestamp for non-completion transitions', () => {
-    expect(
-      completionPatchForStatusTransition('pending', 'wip', now),
-    ).toEqual({});
-  });
-
-  it('accepts only supported item statuses', () => {
-    expect(['pending', 'wip', 'done'].every(isPunchItemStatus)).toBe(true);
+describe('punch item status transitions', () => {
+  it('accepts pending, wip, done, and na while rejecting invalid values', () => {
+    expect(isPunchItemStatus('pending')).toBe(true);
+    expect(isPunchItemStatus('wip')).toBe(true);
+    expect(isPunchItemStatus('done')).toBe(true);
+    expect(isPunchItemStatus('na')).toBe(true);
     expect(isPunchItemStatus('closed')).toBe(false);
+    expect(isPunchItemStatus('')).toBe(false);
     expect(isPunchItemStatus(null)).toBe(false);
+  });
+
+  it('stamps completedAt when transitioning into done', () => {
+    const now = new Date('2026-12-03T12:00:00.000Z');
+    expect(completionPatchForStatusTransition('pending', 'done', now)).toEqual({
+      completedAt: now,
+    });
+    expect(completionPatchForStatusTransition('wip', 'done', now)).toEqual({
+      completedAt: now,
+    });
+    expect(completionPatchForStatusTransition('na', 'done', now)).toEqual({
+      completedAt: now,
+    });
+  });
+
+  it('clears completedAt when moving out of done (including to N/A)', () => {
+    expect(completionPatchForStatusTransition('done', 'pending')).toEqual({
+      completedAt: null,
+    });
+    expect(completionPatchForStatusTransition('done', 'wip')).toEqual({
+      completedAt: null,
+    });
+    expect(completionPatchForStatusTransition('done', 'na')).toEqual({
+      completedAt: null,
+    });
+  });
+
+  it('returns an empty patch for no-op or non-done transitions', () => {
+    expect(completionPatchForStatusTransition('done', 'done')).toEqual({});
+    expect(completionPatchForStatusTransition('pending', 'wip')).toEqual({});
+    expect(completionPatchForStatusTransition('pending', 'na')).toEqual({});
   });
 });

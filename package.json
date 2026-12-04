@@ -20,6 +20,7 @@
   "dependencies": {
     "dexie": "^4.4.1",
     "dexie-react-hooks": "^4.4.0",
+    "jspdf": "^4.2.1",
     "jszip": "^3.10.1",
     "lucide-react": "^1.8.0",
     "mammoth": "^1.12.0",

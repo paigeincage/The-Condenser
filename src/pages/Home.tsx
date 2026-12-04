@@ -1,87 +1,102 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Plus,
-  FilePlus,
-  Pencil,
-  Mic,
-  X,
-  MapPin,
-  Search,
-  FolderClosed,
-  FileText,
-  ArrowRight,
+  AlertTriangle,
+  BarChart3,
   BookOpen,
+  Building2,
+  CalendarClock,
   ChevronRight,
-  Home as HomeIcon,
+  ClipboardCheck,
+  Clock,
+  FilePlus,
+  Mail,
+  MapPin,
+  MessageSquare,
   RefreshCw,
 } from 'lucide-react';
+import { listCommunications } from '../api/communications';
+import { listItems } from '../api/items';
 import { listProjects } from '../api/projects';
-import { useDialogFocus } from '../hooks/useDialogFocus';
 import { useProfile } from '../hooks/useProfile';
-import type { Project } from '../types';
-
-type ModalKey = 'active' | 'spec' | 'docs' | 'add' | 'edit' | 'brain' | null;
+import { useAuth } from '../stores/auth';
+import type { CommunicationLog, Project, PunchItem } from '../types';
+import { isDueTodayItem, isOpenItem, isOverdueItem, isStaleItem } from '../utils/duplicates';
 
 export function Home() {
+  const nav = useNavigate();
+  const profile = useProfile();
+  const authUser = useAuth((s) => s.user);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [items, setItems] = useState<PunchItem[]>([]);
+  const [comms, setComms] = useState<CommunicationLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [modal, setModal] = useState<ModalKey>(null);
-  const profile = useProfile();
-  const nav = useNavigate();
 
-  const loadProjects = () => {
+  const loadAll = async () => {
     setLoading(true);
     setLoadError(false);
-    listProjects()
-      .then((r) => setProjects(r.projects))
-      .catch(() => setLoadError(true))
-      .finally(() => setLoading(false));
+    try {
+      const [projRes, itemsRes, commRes] = await Promise.all([
+        listProjects(),
+        listItems().catch(() => ({ items: [] as PunchItem[] })),
+        listCommunications({ limit: 5 }).catch(() => ({
+          communications: [] as CommunicationLog[],
+        })),
+      ]);
+      setProjects(projRes.projects);
+      setItems(itemsRes.items);
+      setComms(commRes.communications);
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
-    let cancelled = false;
-    listProjects()
-      .then((response) => {
-        if (!cancelled) setProjects(response.projects);
-      })
-      .catch(() => {
-        if (!cancelled) setLoadError(true);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+    void loadAll();
   }, []);
 
-  const active = projects.filter((p) => p.status === 'active');
-  const spec = projects.filter((p) => p.status === 'spec');
-  const projectsWithDocs = projects.filter((p) => (p._count?.files || 0) > 0);
-  const totalDocs = projects.reduce((n, p) => n + (p._count?.files || 0), 0);
-  const activeOpenItems = active.reduce(
-    (total, project) =>
-      total +
-      Math.max(
-        0,
-        (project._count?.items || 0) - (project.statusCounts?.done || 0),
-      ),
-    0,
+  const activeSites = useMemo(
+    () => projects.filter((p) => p.status !== 'archived' && p.stage !== 'Complete'),
+    [projects],
   );
-  const specOpenItems = spec.reduce(
-    (total, project) =>
-      total +
-      Math.max(
-        0,
-        (project._count?.items || 0) - (project.statusCounts?.done || 0),
-      ),
-    0,
+  const openItems = useMemo(() => items.filter(isOpenItem), [items]);
+  const overdueItems = useMemo(() => openItems.filter((i) => isOverdueItem(i)), [openItems]);
+  const dueTodayItems = useMemo(() => openItems.filter((i) => isDueTodayItem(i)), [openItems]);
+  const staleItems = useMemo(() => openItems.filter((i) => isStaleItem(i)), [openItems]);
+  const pendingEtaItems = useMemo(
+    () => openItems.filter((i) => i.etaStatus === 'requested'),
+    [openItems],
   );
-  const recentProject = [...projects].sort(
-    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-  )[0];
+
+  const priorityActionItems = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { item: PunchItem; reason: string; tone: 'red' | 'amber' }[] = [];
+    for (const item of overdueItems) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      list.push({ item, reason: `Overdue (${item.dueDate})`, tone: 'red' });
+    }
+    for (const item of dueTodayItems) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      list.push({ item, reason: 'Due today', tone: 'amber' });
+    }
+    for (const item of openItems.filter((i) => i.priority === 'hot')) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      list.push({ item, reason: 'Hot priority', tone: 'red' });
+    }
+    for (const item of staleItems) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      list.push({ item, reason: 'Open >72h', tone: 'amber' });
+    }
+    return list.slice(0, 8);
+  }, [dueTodayItems, openItems, overdueItems, staleItems]);
+
   const now = new Date();
   const greeting =
     now.getHours() < 12
@@ -89,22 +104,28 @@ export function Home() {
       : now.getHours() < 17
         ? 'Good afternoon'
         : 'Good evening';
+  const displayFirst =
+    profile.firstName || authUser?.name?.split(/\s+/)[0] || '';
   const initials =
-    `${profile.firstName.charAt(0)}${profile.lastName.charAt(0)}`.toUpperCase() ||
-    'CM';
-
-  const openProject = (id: string) => {
-    setModal(null);
-    nav(`/project/${id}`);
-  };
+    (
+      `${profile.firstName.charAt(0)}${profile.lastName.charAt(0)}` ||
+      authUser?.name
+        ?.split(/\s+/)
+        .map((n) => n[0])
+        .join('') ||
+      'CM'
+    )
+      .slice(0, 2)
+      .toUpperCase();
 
   return (
-    <div className="mx-auto max-w-[720px] pb-24">
+    <div className="mx-auto max-w-[980px] pb-8">
       <header className="-mx-[var(--shell-gutter)] border-b border-[var(--border)] bg-[var(--card)] px-[var(--shell-gutter)] pb-4 pt-[18px] sm:mx-0 sm:mt-4 sm:rounded-2xl sm:border sm:px-5 animate-fade-up">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="truncate text-[1.5rem] font-extrabold leading-tight tracking-[-0.02em] text-[var(--text)]">
-              {greeting}{profile.firstName ? `, ${profile.firstName}` : ''}
+              {greeting}
+              {displayFirst ? `, ${displayFirst}` : ''}
             </h1>
             <p className="mt-1 text-[0.8125rem] text-[var(--text-2)]">
               {now.toLocaleDateString('en-US', {
@@ -115,72 +136,108 @@ export function Home() {
               {!loading && !loadError && (
                 <>
                   {' · '}
-                  {active.length} active {active.length === 1 ? 'home' : 'homes'}
+                  {activeSites.length} active {activeSites.length === 1 ? 'site' : 'sites'}
                   {' · '}
                   <span
                     className={
-                      activeOpenItems > 0
+                      openItems.length > 0
                         ? 'font-semibold text-[var(--red)]'
                         : 'font-semibold text-[var(--green)]'
                     }
                   >
-                    {activeOpenItems} open {activeOpenItems === 1 ? 'item' : 'items'}
+                    {openItems.length} open {openItems.length === 1 ? 'item' : 'items'}
                   </span>
                 </>
               )}
             </p>
           </div>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--accent)] text-sm font-bold text-white">
+          <button
+            type="button"
+            onClick={() => nav('/me')}
+            aria-label="Open profile and settings"
+            className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--accent)] text-sm font-bold text-white"
+          >
             {profile.photoDataUrl ? (
-              <img
-                src={profile.photoDataUrl}
-                alt=""
-                className="h-full w-full object-cover"
-              />
+              <img src={profile.photoDataUrl} alt="" className="h-full w-full object-cover" />
             ) : (
               initials
             )}
-          </div>
+          </button>
         </div>
+
+        {/* Daily KPI strip */}
+        {!loading && !loadError && (
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <StatPill
+              label="Overdue"
+              value={overdueItems.length}
+              tone={overdueItems.length > 0 ? 'red' : 'neutral'}
+              onClick={() => nav('/punch?filter=overdue')}
+            />
+            <StatPill
+              label="Stale (>72h)"
+              value={staleItems.length}
+              tone={staleItems.length > 0 ? 'amber' : 'neutral'}
+              onClick={() => nav('/punch?filter=stale')}
+            />
+            <StatPill
+              label="ETAs Waiting"
+              value={pendingEtaItems.length}
+              tone={pendingEtaItems.length > 0 ? 'amber' : 'neutral'}
+              onClick={() => nav('/punch?filter=eta')}
+            />
+            <StatPill
+              label="Active Sites"
+              value={activeSites.length}
+              tone="neutral"
+              onClick={() => nav('/sites')}
+            />
+          </div>
+        )}
       </header>
 
-      <div className="pt-4">
-      <div
-        className="grid grid-cols-2 gap-2.5 animate-fade-up"
-        style={{ animationDelay: '0.1s' }}
-      >
-        <ActionTile
-          primary
-          icon={<FilePlus size={22} strokeWidth={1.8} />}
-          title="New project"
-          desc="Drop an inspection PDF — items auto-sorted by trade"
-          onClick={() => nav('/new')}
-        />
-        <ActionTile
-          icon={<Pencil size={19} strokeWidth={1.8} />}
-          title="Edit / Add"
-          onClick={() => setModal('edit')}
-        />
-        <ActionTile
-          icon={<Mic size={19} strokeWidth={1.8} />}
-          title="Brain dump"
-          onClick={() => setModal('brain')}
-        />
-      </div>
+      <div className="space-y-5 pt-4">
+        {/* Quick Field Actions — zero coming-soon stubs */}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <button
+            type="button"
+            onClick={() => nav('/new')}
+            className="col-span-2 flex min-h-[64px] items-center gap-3.5 rounded-[14px] border border-[var(--accent)] bg-[var(--accent)] px-4 py-3 text-left text-white shadow-sm transition-colors hover:bg-[var(--accent-hover)]"
+          >
+            <FilePlus size={22} strokeWidth={1.9} className="shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="text-base font-bold leading-tight">New Site / Import</div>
+              <div className="mt-0.5 text-xs text-white/80">
+                Drop inspection PDF, ZIP, Excel, or start walking
+              </div>
+            </div>
+            <ChevronRight size={17} className="shrink-0 text-white/80" />
+          </button>
+          <QuickTile
+            icon={<ClipboardCheck size={19} />}
+            title="All Punch"
+            subtitle="Cross-site queue"
+            onClick={() => nav('/punch')}
+          />
+          <QuickTile
+            icon={<BarChart3 size={19} />}
+            title="Analytics"
+            subtitle="Velocity & overdue"
+            onClick={() => nav('/dashboard')}
+          />
+        </div>
 
-      <div className="mt-4">
-        <SectionLabel>Folders</SectionLabel>
         {loadError ? (
           <div className="rounded-[14px] border border-[var(--border)] bg-[var(--card)] px-5 py-8 text-center shadow-sm">
             <p className="text-sm font-semibold text-[var(--text)]">
-              Couldn&apos;t load your homes
+              Couldn&apos;t load today&apos;s sites
             </p>
             <p className="mt-1 text-xs text-[var(--text-2)]">
               Check your connection and try again.
             </p>
             <button
               type="button"
-              onClick={loadProjects}
+              onClick={() => void loadAll()}
               className="mx-auto mt-4 flex min-h-11 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-2)] px-4 text-sm font-semibold text-[var(--text)]"
             >
               <RefreshCw size={15} />
@@ -188,577 +245,279 @@ export function Home() {
             </button>
           </div>
         ) : (
-          <div
-            className="space-y-2.5 animate-fade-up"
-            style={{ animationDelay: '0.2s' }}
-          >
-            <FolderTile
-              count={loading ? '…' : active.length}
-              name="Active homes"
-              desc={
-                loading
-                  ? 'Loading homes…'
-                  : `${activeOpenItems} open ${activeOpenItems === 1 ? 'item' : 'items'}`
-              }
-              icon={<HomeIcon size={20} />}
-              accent
-              onClick={() => setModal('active')}
-            />
-            <FolderTile
-              count={loading ? '…' : spec.length}
-              name="Spec homes"
-              desc={
-                loading
-                  ? 'Loading homes…'
-                  : `${specOpenItems} open ${specOpenItems === 1 ? 'item' : 'items'}`
-              }
-              icon={<HomeIcon size={20} strokeDasharray="3 2.4" />}
-              onClick={() => setModal('spec')}
-            />
-            <FolderTile
-              count={loading ? '…' : totalDocs}
-              name="Documents"
-              desc={
-                loading
-                  ? 'Loading files…'
-                  : 'Inspection PDFs and files · filed by address'
-              }
-              icon={<FileText size={19} />}
-              onClick={() => setModal('docs')}
-            />
-            <FolderTile
-              count={null}
-              name="Playbooks"
-              desc="Guided build plans and schedules"
-              icon={<BookOpen size={19} />}
-              onClick={() => nav('/playbooks')}
-            />
-            <AddFolderTile onClick={() => setModal('add')} />
-          </div>
-        )}
-      </div>
-
-      {!loading && !loadError && (
-        <div className="mt-4 animate-fade-up" style={{ animationDelay: '0.25s' }}>
-          <SectionLabel>Recent</SectionLabel>
-          {recentProject ? (
-            <RecentProjectCard
-              project={recentProject}
-              onClick={() => openProject(recentProject.id)}
-            />
-          ) : (
-            <div className="rounded-[14px] border border-dashed border-[var(--border-2)] px-5 py-7 text-center">
-              <p className="text-sm font-semibold text-[var(--text-2)]">
-                No projects yet
-              </p>
-              <button
-                type="button"
-                onClick={() => nav('/new')}
-                className="mt-2 text-sm font-semibold text-[var(--accent)]"
-              >
-                Start your first project
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-      </div>
-
-      {/* MODALS */}
-      {modal === 'active' && (
-        <Modal
-          onClose={() => setModal(null)}
-          title="Active Homes"
-          subtitle={`${active.length} in-progress ${active.length === 1 ? 'punch list' : 'punch lists'}`}
-        >
-          {active.length === 0 ? (
-            <EmptyState
-              icon={<FolderClosed size={28} />}
-              msg="No active homes yet."
-              hint="Tap New Project on the home screen to start your first one."
-            />
-          ) : (
-            <div className="space-y-2">
-              {active.map((p) => (
-                <HomeCardMini key={p.id} project={p} onClick={() => openProject(p.id)} />
-              ))}
-            </div>
-          )}
-        </Modal>
-      )}
-
-      {modal === 'spec' && (
-        <Modal
-          onClose={() => setModal(null)}
-          title="Spec Homes"
-          subtitle="Model + inventory homes"
-        >
-          {spec.length === 0 ? (
-            <EmptyState
-              icon={<FolderClosed size={28} />}
-              msg="No spec homes yet."
-              hint='Set a project’s status to "spec" in Project settings to file it here.'
-            />
-          ) : (
-            <div className="space-y-2">
-              {spec.map((p) => (
-                <HomeCardMini key={p.id} project={p} onClick={() => openProject(p.id)} />
-              ))}
-            </div>
-          )}
-        </Modal>
-      )}
-
-      {modal === 'docs' && (
-        <Modal
-          onClose={() => setModal(null)}
-          title="Documents"
-          subtitle="Reports, notes, photos — filed per address"
-        >
-          {projectsWithDocs.length === 0 ? (
-            <EmptyState
-              icon={<FileText size={28} />}
-              msg="No documents yet."
-              hint="Upload a PDF from any project's Intake page and it lands here."
-            />
-          ) : (
-            <div className="space-y-3">
-              {projectsWithDocs.map((p) => (
+          <div className="grid gap-5 lg:grid-cols-12">
+            {/* Needs Action Today */}
+            <section className="lg:col-span-7">
+              <div className="mb-2 flex items-center justify-between px-0.5">
+                <h2 className="text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
+                  Needs Action Today
+                </h2>
                 <button
-                  key={p.id}
-                  onClick={() => openProject(p.id)}
-                  className="w-full text-left flex items-center gap-3 p-3 rounded-xl bg-[var(--card-2)] hover:bg-[var(--card-3)] transition-colors"
+                  type="button"
+                  onClick={() => nav('/punch')}
+                  className="text-xs font-semibold text-[var(--accent)]"
                 >
-                  <div className="w-9 h-9 rounded-lg bg-[var(--card)] flex items-center justify-center shrink-0 text-[var(--accent)]">
-                    <FileText size={16} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-sm text-[var(--text)] truncate">
-                      {p.address}
-                    </div>
-                    <div className="text-[0.6875rem] text-[var(--text-3)] font-mono">
-                      {p._count?.files || 0}{' '}
-                      {(p._count?.files || 0) === 1 ? 'file' : 'files'}
-                      {p.community ? ` · ${p.community}` : ''}
-                    </div>
-                  </div>
-                  <ArrowRight size={16} className="text-[var(--text-3)] shrink-0" />
+                  Open Punch Queue →
                 </button>
-              ))}
+              </div>
+              {loading ? (
+                <div className="h-36 animate-pulse rounded-[14px] border border-[var(--border)] bg-[var(--card)]" />
+              ) : priorityActionItems.length === 0 ? (
+                <div className="rounded-[14px] border border-[var(--border)] bg-[var(--card)] px-5 py-8 text-center">
+                  <p className="text-sm font-semibold text-[var(--text)]">
+                    Nothing overdue or urgent today
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--text-2)]">
+                    Add a site or import an inspection report to start tracking punch items.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {priorityActionItems.map(({ item, reason, tone }) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => nav(`/project/${item.projectId}`)}
+                      className="flex w-full items-start gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-3.5 text-left shadow-sm transition-colors hover:border-[var(--accent)]"
+                    >
+                      <div
+                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                          tone === 'red'
+                            ? 'bg-[var(--red)]/10 text-[var(--red)]'
+                            : 'bg-[var(--status-wip-bg)] text-[var(--amber)]'
+                        }`}
+                      >
+                        {tone === 'red' ? <AlertTriangle size={15} /> : <Clock size={15} />}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold leading-snug text-[var(--text)]">
+                          {item.text}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-2)]">
+                          <span className="font-semibold text-[var(--accent)]">{item.trade}</span>
+                          {item.project?.address && (
+                            <span className="inline-flex items-center gap-1 truncate">
+                              <MapPin size={11} />
+                              {item.project.address}
+                            </span>
+                          )}
+                          <span
+                            className={`font-semibold ${
+                              tone === 'red' ? 'text-[var(--red)]' : 'text-[var(--amber)]'
+                            }`}
+                          >
+                            · {reason}
+                          </span>
+                        </div>
+                      </div>
+                      <ChevronRight size={15} className="mt-1 shrink-0 text-[var(--text-3)]" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Active Sites + Recent Comms */}
+            <div className="space-y-5 lg:col-span-5">
+              <section>
+                <div className="mb-2 flex items-center justify-between px-0.5">
+                  <h2 className="text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
+                    Active Sites
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => nav('/sites')}
+                    className="text-xs font-semibold text-[var(--accent)]"
+                  >
+                    All Sites ({projects.length}) →
+                  </button>
+                </div>
+                {loading ? (
+                  <div className="h-32 animate-pulse rounded-[14px] border border-[var(--border)] bg-[var(--card)]" />
+                ) : activeSites.length === 0 ? (
+                  <div className="rounded-[14px] border border-dashed border-[var(--border-2)] px-5 py-7 text-center">
+                    <Building2 size={24} className="mx-auto text-[var(--text-3)]" />
+                    <p className="mt-2 text-sm font-semibold text-[var(--text-2)]">
+                      No active sites yet
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => nav('/new')}
+                      className="mt-2 text-sm font-semibold text-[var(--accent)]"
+                    >
+                      Create your first site
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {activeSites.slice(0, 4).map((site) => {
+                      const s = site.statusCounts || { pending: 0, wip: 0, done: 0, na: 0 };
+                      const na = s.na ?? 0;
+                      const activeTotal = Math.max(0, (site._count?.items || 0) - na);
+                      const open = Math.max(0, activeTotal - s.done);
+                      const pct = activeTotal > 0 ? Math.round((s.done / activeTotal) * 100) : 0;
+                      return (
+                        <button
+                          key={site.id}
+                          type="button"
+                          onClick={() => nav(`/project/${site.id}`)}
+                          className="w-full rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-3.5 text-left shadow-sm transition-colors hover:border-[var(--accent)]"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-sm font-bold text-[var(--text)]">
+                                {site.address}
+                              </div>
+                              <div className="mt-0.5 truncate text-xs text-[var(--text-2)]">
+                                {[site.community, site.stage].filter(Boolean).join(' · ')}
+                                {' · '}
+                                {open} open
+                              </div>
+                            </div>
+                            <span className="shrink-0 font-mono text-sm font-extrabold text-[var(--accent)]">
+                              {pct}%
+                            </span>
+                          </div>
+                          {activeTotal > 0 && (
+                            <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-[var(--card-3)]">
+                              <div
+                                className="h-full rounded-full bg-[var(--accent)]"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Recent Communications + Playbooks */}
+              <section>
+                <div className="mb-2 flex items-center justify-between px-0.5">
+                  <h2 className="text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
+                    Recent Trade Comms
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => nav('/trades?tab=log')}
+                    className="text-xs font-semibold text-[var(--accent)]"
+                  >
+                    Full Log →
+                  </button>
+                </div>
+                {comms.length === 0 ? (
+                  <div className="rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-4 text-xs text-[var(--text-2)]">
+                    Scopes and ETA requests sent to trades are logged automatically here.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[var(--border)] overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--card)]">
+                    {comms.slice(0, 3).map((c) => (
+                      <div key={c.id} className="flex items-start gap-2.5 px-3.5 py-2.5">
+                        <span className="mt-0.5 text-[var(--accent)]">
+                          {c.kind === 'eta_request' ? (
+                            <CalendarClock size={14} />
+                          ) : c.channel === 'email' ? (
+                            <Mail size={14} />
+                          ) : (
+                            <MessageSquare size={14} />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-semibold text-[var(--text)]">
+                            {c.trade || 'Trade'} · {c.recipientName || c.channel.toUpperCase()}
+                          </div>
+                          <div className="truncate text-[0.6875rem] text-[var(--text-2)]">
+                            {c.project?.address || 'Site'} · {c.itemIds.length} item
+                            {c.itemIds.length === 1 ? '' : 's'}
+                          </div>
+                        </div>
+                        <span className="shrink-0 font-mono text-[0.625rem] text-[var(--text-3)]">
+                          {new Date(c.sentAt).toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                          })}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => nav('/playbooks')}
+                  className="mt-3 flex min-h-12 w-full items-center gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--card)] px-4 py-2.5 text-left transition-colors hover:border-[var(--accent)]"
+                >
+                  <BookOpen size={17} className="shrink-0 text-[var(--accent)]" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold text-[var(--text)]">Build Playbooks</div>
+                    <div className="text-xs text-[var(--text-2)]">
+                      89-day neutral residential schedules
+                    </div>
+                  </div>
+                  <ChevronRight size={15} className="text-[var(--text-3)]" />
+                </button>
+              </section>
             </div>
-          )}
-        </Modal>
-      )}
-
-      {modal === 'add' && (
-        <Modal
-          onClose={() => setModal(null)}
-          title="Add File"
-          subtitle="Custom folders — coming soon"
-        >
-          <EmptyState
-            icon={<Plus size={28} />}
-            msg="Custom file folders are coming in a future release."
-            hint="You'll be able to add binders like Warranty Book, 90-day Follow-ups, or Vendor W-9s here."
-          />
-        </Modal>
-      )}
-
-      {modal === 'edit' && (
-        <Modal
-          onClose={() => setModal(null)}
-          title="Edit or Add to a Project"
-          subtitle="Pick which home you're updating"
-        >
-          <EditPicker projects={projects} onPick={openProject} />
-        </Modal>
-      )}
-
-      {modal === 'brain' && (
-        <Modal
-          onClose={() => setModal(null)}
-          title="Voice Brain Dump"
-          subtitle="Speak — Claude sorts multi-home rambles"
-        >
-          <EmptyState
-            icon={<Mic size={28} />}
-            msg="Voice Brain Dump is coming soon."
-            hint="You'll be able to ramble across multiple homes in one recording and Claude will split it into per-address punch items automatically."
-          />
-        </Modal>
-      )}
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────
-// Local components
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="mb-2.5 px-0.5 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
-      {children}
-    </div>
-  );
-}
-
-function ActionTile({
-  icon,
-  title,
-  desc,
-  onClick,
-  primary = false,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  desc?: string;
-  onClick: () => void;
-  primary?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`group flex items-center rounded-[14px] border text-left shadow-sm transition-colors ${
-        primary
-          ? 'col-span-2 min-h-[64px] gap-3.5 border-[var(--accent)] bg-[var(--accent)] px-[18px] py-2.5 text-white shadow-[0_3px_10px_var(--accent-glow)] hover:bg-[var(--accent-hover)]'
-          : 'min-h-[60px] gap-3 border-[var(--border)] bg-[var(--card)] px-4 py-2.5 hover:border-[var(--accent-glow)]'
-      }`}
-    >
-      <div
-        className={`flex shrink-0 items-center justify-center ${
-          primary ? 'text-white' : 'text-[var(--accent)]'
-        }`}
-      >
-        {icon}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div
-          className={`${primary ? 'text-base font-bold' : 'text-[0.90625rem] font-semibold'} leading-tight ${
-            primary ? 'text-white' : 'text-[var(--text)]'
-          }`}
-        >
-          {title}
-        </div>
-        {desc && (
-          <div
-            className={`mt-1 text-xs leading-snug ${
-              primary ? 'text-white/75' : 'text-[var(--text-3)]'
-            }`}
-          >
-            {desc}
           </div>
         )}
       </div>
-      {primary && <ChevronRight size={17} className="shrink-0 text-white/80" />}
+    </div>
+  );
+}
+
+function StatPill({
+  label,
+  value,
+  tone,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  tone: 'red' | 'amber' | 'neutral';
+  onClick: () => void;
+}) {
+  const color =
+    tone === 'red'
+      ? 'text-[var(--red)]'
+      : tone === 'amber'
+        ? 'text-[var(--amber)]'
+        : 'text-[var(--text)]';
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-left transition-colors hover:border-[var(--accent)]"
+    >
+      <div className={`font-mono text-lg font-extrabold leading-none ${color}`}>{value}</div>
+      <div className="mt-1 text-[0.6875rem] font-semibold text-[var(--text-2)]">{label}</div>
     </button>
   );
 }
 
-function FolderTile({
-  count,
-  name,
-  desc,
+function QuickTile({
   icon,
-  accent = false,
-  onClick,
-}: {
-  count: number | string | null;
-  name: string;
-  desc: string;
-  icon: React.ReactNode;
-  accent?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group flex min-h-[76px] w-full items-center gap-3.5 rounded-[14px] border border-[var(--border)] bg-[var(--card)] p-4 text-left shadow-sm transition-colors hover:border-[var(--border-2)] hover:bg-[var(--card-2)]"
-    >
-      <div
-        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[11px] ${
-          accent
-            ? 'bg-[var(--accent-tint)] text-[var(--accent)]'
-            : 'border border-[var(--border)] bg-[var(--card-2)] text-[var(--text-2)]'
-        }`}
-      >
-        {icon}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="text-base font-semibold leading-tight text-[var(--text)]">
-          {name}
-        </div>
-        <div className="mt-1 truncate text-[0.78125rem] leading-snug text-[var(--text-2)]">
-          {desc}
-        </div>
-      </div>
-      {count !== null && (
-        <span className="shrink-0 rounded-md bg-[var(--card-2)] px-2 py-1 font-mono text-[0.6875rem] font-bold text-[var(--text-2)]">
-          {count}
-        </span>
-      )}
-      <ChevronRight
-        size={16}
-        className="shrink-0 text-[var(--text-3)] transition-transform group-hover:translate-x-0.5"
-      />
-    </button>
-  );
-}
-
-function AddFolderTile({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group flex min-h-12 w-full items-center justify-center gap-2 rounded-[14px] border border-dashed border-[var(--border-2)] bg-[var(--card)] px-4 py-3 text-[0.75rem] font-semibold text-[var(--text-3)] transition-colors hover:border-[var(--accent)] hover:bg-[var(--card-2)] hover:text-[var(--accent)]"
-    >
-      <Plus size={15} strokeWidth={2.5} />
-      Add custom folder
-    </button>
-  );
-}
-
-function RecentProjectCard({
-  project,
-  onClick,
-}: {
-  project: Project;
-  onClick: () => void;
-}) {
-  const status = project.statusCounts || { pending: 0, wip: 0, done: 0 };
-  const total = project._count?.items || 0;
-  const open = Math.max(0, total - status.done);
-  const progress = total > 0 ? Math.round((status.done / total) * 100) : 0;
-  const updated = new Date(project.updatedAt);
-  const updatedLabel = Number.isNaN(updated.getTime())
-    ? 'Recently updated'
-    : `Edited ${updated.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-      })}`;
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="w-full rounded-[14px] border border-[var(--border)] bg-[var(--card)] px-4 py-3.5 text-left shadow-sm transition-colors hover:border-[var(--accent-glow)]"
-    >
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[0.9375rem] font-semibold text-[var(--text)]">
-            {project.lot ? `Lot ${project.lot} · ` : ''}
-            {project.community || project.address}
-          </div>
-          <div className="mt-1 truncate text-[0.75rem] text-[var(--text-2)]">
-            {updatedLabel} · {open} open {open === 1 ? 'item' : 'items'}
-          </div>
-        </div>
-        <div
-          role="progressbar"
-          aria-label={`${progress}% complete`}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress}
-          className="h-2 w-[90px] max-w-[28%] shrink-0 overflow-hidden rounded-full bg-[var(--card-3)]"
-        >
-          <div
-            className="h-full rounded-full bg-[var(--accent)]"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-      </div>
-    </button>
-  );
-}
-
-function Modal({
-  onClose,
   title,
   subtitle,
-  children,
-}: {
-  onClose: () => void;
-  title: string;
-  subtitle?: string;
-  children: React.ReactNode;
-}) {
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const dialogRef = useDialogFocus<HTMLDivElement>({
-    onClose,
-    initialFocusRef: closeButtonRef,
-  });
-
-  return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4 animate-fade-up"
-      style={{ animationDuration: '0.15s' }}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="home-modal-title"
-        aria-describedby={subtitle ? 'home-modal-subtitle' : undefined}
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[20px] border border-[var(--border)] bg-[var(--card)] shadow-2xl sm:max-w-lg sm:rounded-[20px]"
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] px-4 py-3.5 sm:px-5">
-          <div className="min-w-0">
-            <h3
-              id="home-modal-title"
-              className="text-[1.0625rem] font-bold leading-tight text-[var(--text)]"
-            >
-              {title}
-            </h3>
-            {subtitle && (
-              <p
-                id="home-modal-subtitle"
-                className="mt-1 text-xs leading-relaxed text-[var(--text-2)]"
-              >
-                {subtitle}
-              </p>
-            )}
-          </div>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-2)] text-[var(--text-2)] transition-colors hover:bg-[var(--card-3)]"
-          >
-            <X size={18} />
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-function HomeCardMini({
-  project,
   onClick,
 }: {
-  project: Project;
+  icon: React.ReactNode;
+  title: string;
+  subtitle: string;
   onClick: () => void;
 }) {
-  const s = project.statusCounts || { pending: 0, wip: 0, done: 0 };
-  const total = project._count?.items || 0;
-  const pct = total > 0 ? Math.round((s.done / total) * 100) : 0;
   return (
     <button
+      type="button"
       onClick={onClick}
-      className="w-full text-left bg-[var(--card-2)] hover:bg-[var(--card-3)] border border-[var(--border)] rounded-xl p-3.5 transition-colors group"
+      className="flex min-h-[64px] items-center gap-3 rounded-[14px] border border-[var(--border)] bg-[var(--card)] px-3.5 py-2.5 text-left shadow-sm transition-colors hover:border-[var(--accent)]"
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="font-semibold text-[0.9375rem] text-[var(--text)] truncate leading-tight">
-            {project.address}
-          </div>
-          {(project.community || project.lot) && (
-            <div className="flex items-center gap-1 text-[0.6875rem] text-[var(--text-2)] mt-1">
-              <MapPin size={11} className="text-[var(--accent)]" />
-              {project.community}
-              {project.lot ? ` · Lot ${project.lot}` : ''}
-            </div>
-          )}
-          <div className="flex flex-wrap gap-3 mt-2 text-[0.625rem] text-[var(--text-3)] font-mono font-semibold">
-            <span>
-              {s.done}/{total} done
-            </span>
-            {(project._count?.files || 0) > 0 && (
-              <span>
-                {project._count?.files} {project._count?.files === 1 ? 'file' : 'files'}
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="font-display font-extrabold text-2xl text-[var(--accent)] leading-none tabular-nums shrink-0">
-          {pct}%
-        </div>
+      <span className="shrink-0 text-[var(--accent)]">{icon}</span>
+      <div className="min-w-0">
+        <div className="truncate text-sm font-bold text-[var(--text)]">{title}</div>
+        <div className="truncate text-[0.6875rem] text-[var(--text-2)]">{subtitle}</div>
       </div>
-      {total > 0 && (
-        <div className="mt-3 h-1 bg-[var(--card)] rounded-full overflow-hidden">
-          <div
-            className="h-full bg-[var(--accent)] rounded-full"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-      )}
     </button>
-  );
-}
-
-function EditPicker({
-  projects,
-  onPick,
-}: {
-  projects: Project[];
-  onPick: (id: string) => void;
-}) {
-  const [q, setQ] = useState('');
-  const filtered = projects.filter((p) => {
-    const s = q.toLowerCase();
-    return (
-      !s ||
-      p.address.toLowerCase().includes(s) ||
-      (p.community || '').toLowerCase().includes(s) ||
-      (p.lot || '').toLowerCase().includes(s)
-    );
-  });
-  return (
-    <>
-      <div className="relative mb-3">
-        <Search
-          size={16}
-          className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-3)]"
-        />
-        <input
-          autoFocus
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search by address, community, or lot…"
-          className="w-full bg-[var(--card-2)] border border-[var(--border)] rounded-xl pl-9 pr-3 py-2.5 text-sm text-[var(--text)] placeholder:text-[var(--text-3)] focus:outline-none focus:border-[var(--accent)]"
-        />
-      </div>
-      {filtered.length === 0 ? (
-        <EmptyState
-          icon={<Search size={28} />}
-          msg="No matches."
-          hint="Try a different search or create a new project."
-        />
-      ) : (
-        <div className="space-y-2">
-          {filtered.map((p) => (
-            <HomeCardMini key={p.id} project={p} onClick={() => onPick(p.id)} />
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
-
-function EmptyState({
-  icon,
-  msg,
-  hint,
-}: {
-  icon?: React.ReactNode;
-  msg: string;
-  hint?: string;
-}) {
-  return (
-    <div className="text-center py-10 px-4">
-      {icon && (
-        <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--card-2)] flex items-center justify-center text-[var(--text-3)] mb-3">
-          {icon}
-        </div>
-      )}
-      <p className="text-sm font-semibold text-[var(--text-2)]">{msg}</p>
-      {hint && <p className="text-xs text-[var(--text-3)] mt-1.5 leading-relaxed">{hint}</p>}
-    </div>
   );
 }

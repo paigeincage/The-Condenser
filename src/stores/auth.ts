@@ -12,6 +12,8 @@ export interface AuthUser {
   name: string;
   phone?: string;
   company?: string;
+  signOff?: string;
+  organizationIds?: string[];
 }
 
 export interface AuthSessionSnapshot {

@@ -1,5 +1,8 @@
+import { useNavigate } from 'react-router-dom';
+
 interface FeedItem {
   id: string;
+  projectId?: string;
   title: string;
   subtitle?: string;
   timestamp?: string;
@@ -14,6 +17,8 @@ interface Props {
 }
 
 export function ActionFeed({ title, icon, items, emptyLabel = 'Nothing here' }: Props) {
+  const nav = useNavigate();
+
   return (
     <section className="rounded-[14px] border border-[var(--dash-border)] bg-[var(--dash-card)] px-4 py-3.5 shadow-sm lg:p-5">
       <div className="mb-2.5 flex items-center gap-2.5">
@@ -35,18 +40,15 @@ export function ActionFeed({ title, icon, items, emptyLabel = 'Nothing here' }: 
               item.accent === 'warn'
                 ? 'bg-[var(--dash-red)]'
                 : item.accent === 'success'
-                ? 'bg-[var(--dash-green)]'
-                : 'bg-[var(--chart-1)]';
-            return (
-              <li
-                key={item.id}
-                className="flex min-h-12 items-start gap-2.5 py-2.5"
-              >
+                  ? 'bg-[var(--dash-green)]'
+                  : 'bg-[var(--chart-1)]';
+            const inner = (
+              <>
                 <span
                   className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotColor}`}
                   aria-hidden
                 />
-                <div className="flex-1 min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="break-words text-[0.8125rem] font-semibold leading-snug text-[var(--dash-text)]">
                     {item.title}
                   </div>
@@ -60,6 +62,22 @@ export function ActionFeed({ title, icon, items, emptyLabel = 'Nothing here' }: 
                   <div className="shrink-0 rounded-md bg-[var(--dash-card-2)] px-1.5 py-0.5 text-[0.59375rem] font-bold uppercase tracking-wide text-[var(--dash-text-2)]">
                     {item.timestamp}
                   </div>
+                )}
+              </>
+            );
+
+            return (
+              <li key={item.id}>
+                {item.projectId ? (
+                  <button
+                    type="button"
+                    onClick={() => nav(`/project/${item.projectId}`)}
+                    className="flex min-h-12 w-full items-start gap-2.5 rounded-lg py-2.5 text-left transition-colors hover:bg-[var(--card-2)]"
+                  >
+                    {inner}
+                  </button>
+                ) : (
+                  <div className="flex min-h-12 items-start gap-2.5 py-2.5">{inner}</div>
                 )}
               </li>
             );

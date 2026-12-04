@@ -8,7 +8,9 @@ import fs from 'fs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // On Railway, attach a volume and set UPLOADS_DIR to its mount path (e.g. /data/uploads)
 // so uploaded files survive redeploys. Falls back to a local folder otherwise.
-const UPLOADS_DIR = process.env.UPLOADS_DIR || path.join(__dirname, '../../uploads');
+const UPLOADS_DIR = path.resolve(
+  process.env.UPLOADS_DIR || path.join(__dirname, '../../uploads'),
+);
 
 export const MAX_SOURCE_FILE_BYTES = 64 * 1024 * 1024;
 export const MAX_SOURCE_FILES = 20;
@@ -16,24 +18,60 @@ export const MAX_SOURCE_FILES = 20;
 // Add one byte so a file exactly at our advertised maximum remains valid.
 const SOURCE_FILE_PARSER_LIMIT = MAX_SOURCE_FILE_BYTES + 1;
 
-function sanitizeDirName(name: string): string {
-  return name.replace(/[<>:"/\\|?*]/g, '-').replace(/\s+/g, '_').substring(0, 100) || 'unknown';
+const ALLOWED_EXTENSIONS = new Set([
+  '.pdf',
+  '.docx',
+  '.xlsx',
+  '.xlsm',
+  '.csv',
+  '.txt',
+  '.zip',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.heic',
+  '.heif',
+]);
+
+export function sanitizeDirName(name: string): string {
+  const cleaned = name
+    .replace(/\0/g, '')
+    .replace(/\.\./g, '')
+    .replace(/[<>:"/\\|?*]/g, '-')
+    .replace(/\s+/g, '_')
+    .replace(/^\.+/, '')
+    .substring(0, 100);
+  return cleaned || 'unknown';
+}
+
+function resolveSafeUploadDir(folder: string, userId?: string): string {
+  const segments = [UPLOADS_DIR];
+  if (userId) segments.push(sanitizeDirName(userId));
+  if (folder) segments.push(sanitizeDirName(folder));
+  const target = path.resolve(...segments);
+  const relative = path.relative(UPLOADS_DIR, target);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    return UPLOADS_DIR;
+  }
+  return target;
 }
 
 const storage = multer.diskStorage({
   destination(req, _file, cb) {
-    // Organize files into folders by project address (set by the upload route)
-    const projectFolder = req.body?.projectFolder || '';
-    const dir = projectFolder
-      ? path.join(UPLOADS_DIR, sanitizeDirName(projectFolder))
-      : UPLOADS_DIR;
+    const projectFolder = typeof req.body?.projectFolder === 'string' ? req.body.projectFolder : '';
+    const userId = req.user?.userId;
+    const dir = resolveSafeUploadDir(projectFolder, userId);
     fs.mkdirSync(dir, { recursive: true });
     cb(null, dir);
   },
   filename(_req, file, cb) {
-    // Keep original name but prefix with short UUID to avoid collisions
-    const ext = path.extname(file.originalname);
-    const base = path.basename(file.originalname, ext).replace(/[<>:"/\\|?*]/g, '-');
+    const ext = path.extname(file.originalname).toLowerCase().replace(/[^a-z0-9.]/g, '');
+    const base = path
+      .basename(file.originalname, path.extname(file.originalname))
+      .replace(/[<>:"/\\|?*\0]/g, '-')
+      .replace(/\.\./g, '')
+      .slice(0, 80) || 'upload';
     cb(null, `${base}_${randomUUID().slice(0, 8)}${ext}`);
   },
 });
@@ -43,6 +81,14 @@ export const upload = multer({
   limits: {
     fileSize: SOURCE_FILE_PARSER_LIMIT,
     files: MAX_SOURCE_FILES,
+  },
+  fileFilter(_req, file, cb) {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (ext && !ALLOWED_EXTENSIONS.has(ext)) {
+      cb(new Error(`Unsupported file type (${ext}). Supported: PDF, DOCX, XLSX, CSV, TXT, ZIP, and images.`));
+      return;
+    }
+    cb(null, true);
   },
 });
 
@@ -100,12 +146,17 @@ export const uploadSourceFiles: RequestHandler = (req, res, next) => {
     }
 
     const response = mapSourceUploadError(error);
-    if (!response) {
-      next(error);
+    if (response) {
+      res.status(response.status).json(response.body);
       return;
     }
 
-    res.status(response.status).json(response.body);
+    if (error instanceof Error && error.message.startsWith('Unsupported file type')) {
+      res.status(415).json({ error: error.message, code: 'UNSUPPORTED_FILE_TYPE' });
+      return;
+    }
+
+    next(error);
   });
 };
 

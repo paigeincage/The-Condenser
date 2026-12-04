@@ -1,17 +1,18 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
+import { getUserOrgContext, tenantScopeWhere } from '../lib/org-access.js';
 import { removeUploadedFile } from '../middleware/walk-photo-upload.js';
 
 export const projectsRouter = Router();
 
-// List all projects for the authenticated user (with status breakdown)
+// List all sites for the authenticated tenant (with status breakdown including N/A)
 projectsRouter.get('/', async (req, res) => {
-  const userId = req.user!.userId;
+  const ctx = await getUserOrgContext(req.user!.userId);
   const projects = await prisma.project.findMany({
-    where: { userId },
+    where: tenantScopeWhere(ctx),
     orderBy: { createdAt: 'desc' },
     include: {
-      _count: { select: { items: true, files: true } },
+      _count: { select: { items: true, files: true, communications: true } },
       items: { select: { status: true } },
       playbook: {
         select: {
@@ -24,11 +25,12 @@ projectsRouter.get('/', async (req, res) => {
     },
   });
 
-  // Add status counts and strip raw items
   const result = projects.map((p) => {
-    const statusCounts = { pending: 0, wip: 0, done: 0 };
+    const statusCounts = { pending: 0, wip: 0, done: 0, na: 0 };
     for (const item of p.items) {
-      if (item.status in statusCounts) statusCounts[item.status as keyof typeof statusCounts]++;
+      if (item.status in statusCounts) {
+        statusCounts[item.status as keyof typeof statusCounts]++;
+      }
     }
     const { items: _items, ...rest } = p;
     void _items;
@@ -38,16 +40,16 @@ projectsRouter.get('/', async (req, res) => {
   res.json({ projects: result });
 });
 
-// Get single project with items and files (verify ownership)
+// Get single site with items, photos, and files (verify tenant ownership)
 projectsRouter.get('/:id', async (req, res) => {
-  const userId = req.user!.userId;
+  const ctx = await getUserOrgContext(req.user!.userId);
   const project = await prisma.project.findFirst({
-    where: { id: req.params.id, userId },
+    where: { id: req.params.id, ...tenantScopeWhere(ctx) },
     include: {
       items: {
         orderBy: [{ trade: 'asc' }, { createdAt: 'asc' }],
         include: {
-          tradeSteps: true,
+          tradeSteps: { orderBy: { sequence: 'asc' } },
           photos: {
             orderBy: { createdAt: 'asc' },
             select: {
@@ -68,7 +70,7 @@ projectsRouter.get('/:id', async (req, res) => {
     },
   });
   if (!project) {
-    res.status(404).json({ error: 'Project not found' });
+    res.status(404).json({ error: 'Site not found' });
     return;
   }
   res.json({
@@ -85,28 +87,44 @@ projectsRouter.get('/:id', async (req, res) => {
   });
 });
 
-// Create project (auto-assign to authenticated user)
+// Create site (auto-assign to authenticated user + active organization)
 projectsRouter.post('/', async (req, res) => {
-  const userId = req.user!.userId;
-  const { address, community, lot, date } = req.body;
-  if (!address) {
+  const ctx = await getUserOrgContext(req.user!.userId);
+  const { address, community, lot, date, status, stage, startDate, targetDate } = req.body ?? {};
+  if (!address || typeof address !== 'string' || !address.trim()) {
     res.status(400).json({ error: 'address is required' });
     return;
   }
   const project = await prisma.project.create({
-    data: { address, community: community || '', lot: lot || '', date: date || '', userId },
+    data: {
+      address: address.trim(),
+      community: typeof community === 'string' ? community.trim() : '',
+      lot: typeof lot === 'string' ? lot.trim() : '',
+      date: typeof date === 'string' ? date.trim() : '',
+      status: typeof status === 'string' && status.trim() ? status.trim() : 'active',
+      ...(typeof stage === 'string' && stage.trim() ? { stage: stage.trim() } : {}),
+      ...(typeof startDate === 'string' && startDate.trim() ? { startDate: startDate.trim() } : {}),
+      ...(typeof targetDate === 'string' && targetDate.trim() ? { targetDate: targetDate.trim() } : {}),
+      userId: ctx.userId,
+      organizationId: ctx.primaryOrganizationId,
+    },
   });
   res.json({ project });
 });
 
-// Update project (verify ownership)
+// Update site (verify tenant access)
 projectsRouter.patch('/:id', async (req, res) => {
-  const userId = req.user!.userId;
-  const existing = await prisma.project.findFirst({ where: { id: req.params.id, userId } });
-  if (!existing) { res.status(404).json({ error: 'Project not found' }); return; }
-  const { address, community, lot, date, status, stage, startDate, targetDate, completedAt } = req.body;
+  const ctx = await getUserOrgContext(req.user!.userId);
+  const existing = await prisma.project.findFirst({
+    where: { id: req.params.id, ...tenantScopeWhere(ctx) },
+  });
+  if (!existing) {
+    res.status(404).json({ error: 'Site not found' });
+    return;
+  }
+  const { address, community, lot, date, status, stage, startDate, targetDate, completedAt } =
+    req.body ?? {};
 
-  // Auto-stamp completedAt the first time a home reaches Complete; clear it if it leaves.
   let completedAtPatch: { completedAt?: string | null } = {};
   if (completedAt !== undefined) {
     completedAtPatch = { completedAt };
@@ -119,7 +137,7 @@ projectsRouter.patch('/:id', async (req, res) => {
   }
 
   const project = await prisma.project.update({
-    where: { id: req.params.id },
+    where: { id: existing.id },
     data: {
       ...(address !== undefined && { address }),
       ...(community !== undefined && { community }),
@@ -135,11 +153,11 @@ projectsRouter.patch('/:id', async (req, res) => {
   res.json({ project });
 });
 
-// Delete project (verify ownership)
+// Delete site (verify tenant access & clean up uploaded files/photos)
 projectsRouter.delete('/:id', async (req, res) => {
-  const userId = req.user!.userId;
+  const ctx = await getUserOrgContext(req.user!.userId);
   const existing = await prisma.project.findFirst({
-    where: { id: req.params.id, userId },
+    where: { id: req.params.id, ...tenantScopeWhere(ctx) },
     select: {
       id: true,
       files: { select: { storagePath: true } },
@@ -153,18 +171,23 @@ projectsRouter.delete('/:id', async (req, res) => {
       },
     },
   });
-  if (!existing) { res.status(404).json({ error: 'Project not found' }); return; }
+  if (!existing) {
+    res.status(404).json({ error: 'Site not found' });
+    return;
+  }
   await prisma.project.delete({ where: { id: existing.id } });
   const paths = [
     ...existing.files.map((file) => file.storagePath),
     ...existing.items.flatMap((item) => item.photos.map((photo) => photo.storagePath)),
     ...(existing.playbook?.tasks.flatMap((task) =>
-      task.evidence.flatMap((evidence) => evidence.storagePath ? [evidence.storagePath] : [])
+      task.evidence.flatMap((evidence) => (evidence.storagePath ? [evidence.storagePath] : [])),
     ) ?? []),
   ];
   const cleanup = await Promise.allSettled(paths.map((filePath) => removeUploadedFile(filePath)));
   cleanup.forEach((result) => {
-    if (result.status === 'rejected') console.error('[projects] Failed to remove uploaded file', result.reason);
+    if (result.status === 'rejected') {
+      console.error('[projects] Failed to remove uploaded file', result.reason);
+    }
   });
   res.json({ ok: true });
 });

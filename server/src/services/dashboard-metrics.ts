@@ -1,10 +1,14 @@
 const DAY_MS = 86_400_000;
+const STALE_THRESHOLD_MS = 72 * 60 * 60 * 1000;
 
 export interface DashboardMetricItem {
   status: string;
   priority: string;
   createdAt: Date | string;
+  updatedAt?: Date | string;
   completedAt?: Date | string | null;
+  dueDate?: string | null;
+  etaStatus?: string | null;
 }
 
 export interface DashboardHeroMetrics {
@@ -14,9 +18,48 @@ export interface DashboardHeroMetrics {
   avgDaysOpen: number | null;
 }
 
+export interface ExtendedDashboardHeroMetrics extends DashboardHeroMetrics {
+  staleItems: number;
+  overdueItems: number;
+  pendingEtaItems: number;
+}
+
 function validDate(value: Date | string): Date | null {
   const parsed = value instanceof Date ? value : new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/** Local YYYY-MM-DD date string for timezone-safe dueDate comparisons. */
+export function localDateIso(value: Date): string {
+  const y = value.getFullYear();
+  const m = String(value.getMonth() + 1).padStart(2, '0');
+  const d = String(value.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function isItemOpen(status: string): boolean {
+  return status !== 'done' && status !== 'na';
+}
+
+export function isItemOverdue(
+  dueDate: string | null | undefined,
+  status: string,
+  now = new Date(),
+): boolean {
+  if (!dueDate || !isItemOpen(status)) return false;
+  const normalized = dueDate.trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return false;
+  return normalized < localDateIso(now);
+}
+
+export function isItemStale(
+  item: Pick<DashboardMetricItem, 'status' | 'createdAt' | 'updatedAt'>,
+  now = new Date(),
+): boolean {
+  if (!isItemOpen(item.status)) return false;
+  const lastTouch = validDate(item.updatedAt ?? item.createdAt);
+  if (!lastTouch) return false;
+  return now.getTime() - lastTouch.getTime() >= STALE_THRESHOLD_MS;
 }
 
 export function startOfDashboardWeek(value: Date): Date {
@@ -34,7 +77,7 @@ export function summarizeDashboardHeroes(
   items: DashboardMetricItem[],
   now = new Date(),
 ): DashboardHeroMetrics {
-  const openItems = items.filter((item) => item.status !== 'done');
+  const openItems = items.filter((item) => isItemOpen(item.status));
   const weekStart = startOfDashboardWeek(now);
   const nextWeek = new Date(weekStart);
   nextWeek.setDate(nextWeek.getDate() + 7);
@@ -61,6 +104,20 @@ export function summarizeDashboardHeroes(
             10,
         ) / 10
       : null,
+  };
+}
+
+export function summarizeExtendedHeroes(
+  items: DashboardMetricItem[],
+  now = new Date(),
+): ExtendedDashboardHeroMetrics {
+  const base = summarizeDashboardHeroes(items, now);
+  const openItems = items.filter((item) => isItemOpen(item.status));
+  return {
+    ...base,
+    staleItems: openItems.filter((item) => isItemStale(item, now)).length,
+    overdueItems: openItems.filter((item) => isItemOverdue(item.dueDate, item.status, now)).length,
+    pendingEtaItems: openItems.filter((item) => item.etaStatus === 'requested').length,
   };
 }
 

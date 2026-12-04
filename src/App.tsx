@@ -12,17 +12,20 @@ import { useAuth } from './stores/auth';
 import { Login } from './pages/Login';
 import { Signup } from './pages/Signup';
 import { Home } from './pages/Home';
+import { Sites } from './pages/Sites';
+import { Punch } from './pages/Punch';
+import { Trades } from './pages/Trades';
 import { NewProject } from './pages/NewProject';
 import { Project } from './pages/Project';
 import { Intake } from './pages/Intake';
 import { Contacts } from './pages/Contacts';
 import { Settings } from './pages/Settings';
 import { Dashboard } from './pages/Dashboard';
-import { Lots } from './pages/Lots';
 import { CameraWalk } from './pages/CameraWalk';
 import { ProjectPlaybook } from './pages/ProjectPlaybook';
 import { Playbooks } from './pages/Playbooks';
 import { ProfileSettings } from './pages/settings/ProfileSettings';
+import { OrganizationSettings } from './pages/settings/OrganizationSettings';
 import { CommunitiesSettings } from './pages/settings/CommunitiesSettings';
 import { TemplatesSettings } from './pages/settings/TemplatesSettings';
 import { NotificationsSettings } from './pages/settings/NotificationsSettings';
@@ -72,6 +75,19 @@ function AppShellHome() {
   );
 }
 
+function LayoutMain({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  const hideNav =
+    pathname === '/login' ||
+    pathname === '/signup' ||
+    /^\/project\/[^/]+\/walk$/.test(pathname);
+  return (
+    <main className={hideNav ? 'pb-8' : 'app-main-with-rail pb-24'}>
+      {children}
+    </main>
+  );
+}
+
 export default function App() {
   useAccessibility();
   useTheme();
@@ -99,7 +115,7 @@ export default function App() {
     <BrowserRouter>
       <Toast />
       {showSplash && authenticated && <SplashScreen onDismiss={() => setShowSplash(false)} />}
-      <main className="pb-24">
+      <LayoutMain>
         <Routes>
           <Route element={<RequireAnonymous />}>
             <Route path="/login" element={<Login />} />
@@ -108,22 +124,27 @@ export default function App() {
           <Route element={<RequireAuth />}>
             <Route element={<AppShellHome />}>
               <Route path="/" element={<Home />} />
+              <Route path="/sites" element={<Sites />} />
+              <Route path="/punch" element={<Punch />} />
+              <Route path="/trades" element={<Trades />} />
             </Route>
             <Route element={<AppShell />}>
-            <Route path="/new" element={<NewProject />} />
-            <Route path="/project/:id" element={<Project />} />
-            <Route path="/project/:id/walk" element={<CameraWalk />} />
-            <Route path="/project/:id/intake" element={<Intake />} />
-            <Route path="/contacts" element={<Navigate to="/settings/contacts" replace />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/settings/profile" element={<ProfileSettings />} />
-            <Route path="/settings/communities" element={<CommunitiesSettings />} />
-            <Route path="/settings/templates" element={<TemplatesSettings />} />
-            <Route path="/settings/notifications" element={<NotificationsSettings />} />
-            <Route path="/settings/field-language" element={<FieldLanguageSettings />} />
-            <Route path="/settings/contacts" element={<Contacts />} />
-            <Route path="/settings/accessibility" element={<AccessibilitySettings />} />
-            <Route path="/lots" element={<Lots />} />
+              <Route path="/new" element={<NewProject />} />
+              <Route path="/project/:id" element={<Project />} />
+              <Route path="/project/:id/walk" element={<CameraWalk />} />
+              <Route path="/project/:id/intake" element={<Intake />} />
+              <Route path="/contacts" element={<Navigate to="/trades?tab=directory" replace />} />
+              <Route path="/me" element={<Settings />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="/settings/profile" element={<ProfileSettings />} />
+              <Route path="/settings/organization" element={<OrganizationSettings />} />
+              <Route path="/settings/communities" element={<CommunitiesSettings />} />
+              <Route path="/settings/templates" element={<TemplatesSettings />} />
+              <Route path="/settings/notifications" element={<NotificationsSettings />} />
+              <Route path="/settings/field-language" element={<FieldLanguageSettings />} />
+              <Route path="/settings/contacts" element={<Contacts />} />
+              <Route path="/settings/accessibility" element={<AccessibilitySettings />} />
+              <Route path="/lots" element={<Navigate to="/sites" replace />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
             <Route element={<AppShellWide />}>
@@ -133,7 +154,7 @@ export default function App() {
             </Route>
           </Route>
         </Routes>
-      </main>
+      </LayoutMain>
       <BottomNav />
     </BrowserRouter>
   );

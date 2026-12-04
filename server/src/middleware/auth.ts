@@ -1,7 +1,20 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'condenser-dev-secret-change-in-production';
+const DEV_FALLBACK_SECRET = 'condenser-dev-secret-change-in-production';
+
+export function resolveJwtSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const configured = env.JWT_SECRET?.trim();
+  if (configured) return configured;
+  if (env.NODE_ENV === 'production') {
+    throw new Error(
+      'JWT_SECRET environment variable must be set when NODE_ENV=production.',
+    );
+  }
+  return DEV_FALLBACK_SECRET;
+}
+
+const JWT_SECRET = resolveJwtSecret();
 
 export interface AuthPayload {
   userId: string;

@@ -18,7 +18,13 @@ export async function listProjects() {
     if (!session || !isCurrentSession(session) || !isActiveLocalDataContext(context)) {
       throw new SessionChangedError();
     }
-    if (result.projects.some((project) => project.userId !== session.user.id)) {
+    if (
+      result.projects.some(
+        (project) =>
+          project.userId !== session.user.id &&
+          !(project.organizationId && session.user.organizationIds?.includes(project.organizationId)),
+      )
+    ) {
       throw new Error('The server returned a project from another account');
     }
     await replaceCachedProjects(context, result.projects).catch((error) => {
@@ -46,7 +52,10 @@ export async function getProject(id: string) {
     if (!session || !isCurrentSession(session) || !isActiveLocalDataContext(context)) {
       throw new SessionChangedError();
     }
-    if (result.project.userId !== session.user.id) {
+    if (
+      result.project.userId !== session.user.id &&
+      !(result.project.organizationId && session.user.organizationIds?.includes(result.project.organizationId))
+    ) {
       throw new Error('The server returned a project from another account');
     }
     await replaceCachedProjectDetail(context, result.project).catch((error) => {

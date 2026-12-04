@@ -42,10 +42,10 @@ export function Dashboard() {
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="min-w-[10rem] flex-1">
             <h1 className="text-[1.5rem] font-extrabold leading-tight tracking-[-0.02em] text-[var(--dash-text)] lg:text-[1.875rem]">
-              Dashboard
+              Analytics
             </h1>
             <p className="mt-1 truncate text-[0.8125rem] text-[var(--dash-text-2)]">
-              All communities · this week
+              All sites · this week
             </p>
           </div>
           <time
@@ -79,14 +79,14 @@ export function Dashboard() {
       ) : !data.hasProjects ? (
         <div className="rounded-[14px] border border-[var(--dash-border)] bg-[var(--dash-card)] px-6 py-14 text-center shadow-sm">
           <div className="text-lg font-extrabold text-[var(--dash-text)]">
-            No homes yet
+            No sites yet
           </div>
           <div className="mx-auto mb-5 mt-1.5 max-w-sm text-sm text-[var(--dash-text-2)]">
-            Your dashboard fills in as you add homes and punch lists. Add your first
-            home to get started.
+            Your analytics fill in as you add sites and punch lists. Add your first
+            site to get started.
           </div>
           <button onClick={() => nav('/new')} className="app-btn-primary mx-auto">
-            Add a home
+            Add a site
           </button>
         </div>
       ) : (

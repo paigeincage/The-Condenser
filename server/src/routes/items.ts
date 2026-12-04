@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
+import { getUserOrgContext, tenantScopeWhere } from '../lib/org-access.js';
 import { removeUploadedFile } from '../middleware/walk-photo-upload.js';
+import { classifyTextItems } from '../services/text-classify.js';
 import {
   completionPatchForStatusTransition,
   isPunchItemStatus,
@@ -28,6 +30,8 @@ export const TRADE_STEP_SCHEDULE_LIMITS = {
   note: 4_000,
   dueDate: 64,
 } as const;
+
+const VALID_ETA_STATUSES = new Set(['none', 'requested', 'confirmed']);
 
 /**
  * Accepts both the legacy string[] payload and the current structured payload.
@@ -68,7 +72,6 @@ export function normalizeScheduleSteps(
   const normalized: NormalizedScheduleStep[] = [];
 
   rawSteps.forEach((rawStep, inputIndex) => {
-    // Backward compatibility: old clients sent an ordered list of note strings.
     if (typeof rawStep === 'string') {
       if (rawStep.length > TRADE_STEP_SCHEDULE_LIMITS.note) {
         throw new Error(
@@ -175,10 +178,68 @@ export function normalizeScheduleSteps(
   return normalized;
 }
 
-// Create items (bulk — used after extraction review).
-// Every referenced project must belong to the authenticated user.
+// GET /api/items — cross-site punch list query for Today, Punch, and Trades tabs
+itemsRouter.get('/', async (req, res) => {
+  const ctx = await getUserOrgContext(req.user!.userId);
+  const status = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+  const trade = typeof req.query.trade === 'string' ? req.query.trade.trim() : '';
+  const projectId = typeof req.query.projectId === 'string' ? req.query.projectId.trim() : '';
+  const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+
+  const items = await prisma.punchItem.findMany({
+    where: {
+      project: tenantScopeWhere(ctx),
+      ...(projectId ? { projectId } : {}),
+      ...(status && status !== 'all' ? { status } : {}),
+      ...(trade && trade !== 'all' ? { trade } : {}),
+      ...(search
+        ? {
+            OR: [
+              { text: { contains: search, mode: 'insensitive' } },
+              { trade: { contains: search, mode: 'insensitive' } },
+              { location: { contains: search, mode: 'insensitive' } },
+              { assignee: { contains: search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    },
+    orderBy: [{ updatedAt: 'desc' }],
+    take: 500,
+    include: {
+      project: {
+        select: { id: true, address: true, community: true, lot: true, stage: true, status: true },
+      },
+      tradeSteps: { orderBy: { sequence: 'asc' } },
+      photos: {
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          punchItemId: true,
+          originalName: true,
+          mimeType: true,
+          sizeBytes: true,
+          captureSource: true,
+          createdAt: true,
+        },
+      },
+    },
+  });
+
+  res.json({
+    items: items.map((item) => ({
+      ...item,
+      photos: item.photos.map((photo) => ({
+        ...photo,
+        contentUrl: `/api/items/${item.id}/photos/${photo.id}/content`,
+      })),
+    })),
+  });
+});
+
+// Create items (bulk — used after extraction review and quick-add).
+// Auto-classifies items whose trade is omitted or 'Uncategorized'.
 itemsRouter.post('/bulk', async (req, res) => {
-  const userId = req.user!.userId;
+  const ctx = await getUserOrgContext(req.user!.userId);
   const { items } = req.body as {
     items: {
       projectId: string;
@@ -189,6 +250,8 @@ itemsRouter.post('/bulk', async (req, res) => {
       sourceFileId?: string;
       location?: string;
       assignee?: string;
+      dueDate?: string | null;
+      notes?: string;
     }[];
   };
 
@@ -197,59 +260,249 @@ itemsRouter.post('/bulk', async (req, res) => {
     return;
   }
 
-  // Verify ownership of every project referenced in the batch
   const projectIds = [...new Set(items.map((i) => i.projectId))];
   const owned = await prisma.project.findMany({
-    where: { id: { in: projectIds }, userId },
+    where: { id: { in: projectIds }, ...tenantScopeWhere(ctx) },
     select: { id: true },
   });
   if (owned.length !== projectIds.length) {
-    res.status(404).json({ error: 'Project not found' });
+    res.status(404).json({ error: 'Site not found' });
     return;
   }
 
-  const created = await prisma.punchItem.createMany({
-    data: items.map((item) => ({
-      projectId: item.projectId,
-      text: item.text,
-      trade: item.trade || 'Uncategorized',
-      priority: item.priority || 'normal',
-      source: item.source || 'Manual',
-      sourceFileId: item.sourceFileId || null,
-      location: item.location || '',
-      assignee: item.assignee || '',
-    })),
+  // Auto-classify any item whose trade was left blank or Uncategorized
+  const needsClassificationIdx: number[] = [];
+  items.forEach((item, idx) => {
+    if (!item.trade || item.trade === 'Uncategorized') {
+      needsClassificationIdx.push(idx);
+    }
   });
 
-  // Update extracted item count on source files (only files in the user's projects)
+  const autoClassified: Map<number, { trade: string; priority: string }> = new Map();
+  if (needsClassificationIdx.length > 0) {
+    const feedback = await prisma.classificationFeedback
+      .findMany({
+        where: { userId: ctx.userId },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+      })
+      .then((rows) =>
+        rows.map((r) => ({ text: r.originalText, correctedTrade: r.correctedTrade })),
+      )
+      .catch(() => []);
+
+    const classified = await classifyTextItems(
+      needsClassificationIdx.map((idx) => items[idx]!.text),
+      feedback,
+    );
+    needsClassificationIdx.forEach((origIdx, pos) => {
+      const result = classified[pos];
+      if (result) autoClassified.set(origIdx, result);
+    });
+  }
+
+  const created = await prisma.punchItem.createMany({
+    data: items.map((item, idx) => {
+      const inferred = autoClassified.get(idx);
+      return {
+        projectId: item.projectId,
+        text: item.text.trim(),
+        trade: item.trade && item.trade !== 'Uncategorized'
+          ? item.trade
+          : inferred?.trade || 'Uncategorized',
+        priority: item.priority || inferred?.priority || 'normal',
+        source: item.source || 'Manual',
+        sourceFileId: item.sourceFileId || null,
+        location: item.location || '',
+        assignee: item.assignee || '',
+        dueDate: item.dueDate || null,
+        notes: item.notes || '',
+      };
+    }),
+  });
+
+  // Set sourceFile extractedItemCount accurately without double-counting
   const fileIds = [...new Set(items.filter((i) => i.sourceFileId).map((i) => i.sourceFileId!))];
   for (const fileId of fileIds) {
-    const count = items.filter((i) => i.sourceFileId === fileId).length;
+    const totalForFile = await prisma.punchItem.count({
+      where: { sourceFileId: fileId, project: tenantScopeWhere(ctx) },
+    });
     await prisma.sourceFile.updateMany({
-      where: { id: fileId, project: { userId } },
-      data: { extractedItemCount: { increment: count } },
+      where: { id: fileId, project: tenantScopeWhere(ctx) },
+      data: { extractedItemCount: totalForFile },
     });
   }
 
   res.json({ count: created.count });
 });
 
-// Update single item (must belong to one of the user's projects)
+// POST /api/items/merge — consolidate duplicate punch items into a single primary item
+itemsRouter.post('/merge', async (req, res) => {
+  const ctx = await getUserOrgContext(req.user!.userId);
+  const { primaryId, duplicateIds } = req.body as {
+    primaryId?: string;
+    duplicateIds?: string[];
+  };
+
+  const cleanDuplicates = Array.isArray(duplicateIds)
+    ? [...new Set(duplicateIds.filter((id) => typeof id === 'string' && id !== primaryId))]
+    : [];
+
+  if (!primaryId || cleanDuplicates.length === 0) {
+    res.status(400).json({ error: 'primaryId and at least one duplicateId are required' });
+    return;
+  }
+
+  const allIds = [primaryId, ...cleanDuplicates];
+  const found = await prisma.punchItem.findMany({
+    where: { id: { in: allIds }, project: tenantScopeWhere(ctx) },
+    include: { tradeSteps: true },
+  });
+
+  const primary = found.find((item) => item.id === primaryId);
+  const duplicates = found.filter((item) => item.id !== primaryId);
+
+  if (!primary || duplicates.length !== cleanDuplicates.length) {
+    res.status(404).json({ error: 'One or more punch items were not found' });
+    return;
+  }
+
+  const mergedNotes = [
+    primary.notes,
+    ...duplicates.map((d) =>
+      d.notes ? `[Merged] ${d.notes}` : d.text !== primary.text ? `[Merged] ${d.text}` : '',
+    ),
+  ]
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .filter((v, i, arr) => arr.indexOf(v) === i)
+    .join('\n');
+
+  const mergedLocation = primary.location || duplicates.find((d) => d.location)?.location || '';
+  const mergedDueDate = primary.dueDate || duplicates.find((d) => d.dueDate)?.dueDate || null;
+  const mergedAssignee = primary.assignee || duplicates.find((d) => d.assignee)?.assignee || '';
+
+  const priorityRank: Record<string, number> = { normal: 0, elevated: 1, hot: 2 };
+  const highestPriority = [primary, ...duplicates].reduce((best, item) =>
+    (priorityRank[item.priority] ?? 0) > (priorityRank[best] ?? 0) ? item.priority : best,
+  primary.priority);
+
+  const updated = await prisma.$transaction(async (tx) => {
+    // Move photos & trade steps from duplicates onto primary item
+    await tx.itemPhoto.updateMany({
+      where: { punchItemId: { in: cleanDuplicates } },
+      data: { punchItemId: primary.id },
+    });
+
+    const maxSeq = primary.tradeSteps.reduce((m, s) => Math.max(m, s.sequence), -1);
+    let nextSeq = maxSeq + 1;
+    for (const dup of duplicates) {
+      for (const step of dup.tradeSteps) {
+        await tx.tradeStep.update({
+          where: { id: step.id },
+          data: { punchItemId: primary.id, sequence: nextSeq++ },
+        });
+      }
+    }
+
+    await tx.punchItem.deleteMany({
+      where: { id: { in: cleanDuplicates } },
+    });
+
+    return tx.punchItem.update({
+      where: { id: primary.id },
+      data: {
+        notes: mergedNotes,
+        location: mergedLocation,
+        dueDate: mergedDueDate,
+        assignee: mergedAssignee,
+        priority: highestPriority,
+      },
+      include: {
+        tradeSteps: { orderBy: { sequence: 'asc' } },
+        photos: true,
+      },
+    });
+  });
+
+  res.json({ item: updated, mergedCount: cleanDuplicates.length });
+});
+
+// POST /api/items/eta/request — mark selected items as ETA requested
+itemsRouter.post('/eta/request', async (req, res) => {
+  const ctx = await getUserOrgContext(req.user!.userId);
+  const { itemIds } = req.body as { itemIds?: string[] };
+  if (!Array.isArray(itemIds) || itemIds.length === 0) {
+    res.status(400).json({ error: 'itemIds array is required' });
+    return;
+  }
+
+  const now = new Date();
+  const result = await prisma.punchItem.updateMany({
+    where: {
+      id: { in: itemIds },
+      project: tenantScopeWhere(ctx),
+    },
+    data: {
+      etaRequestedAt: now,
+      etaStatus: 'requested',
+    },
+  });
+
+  res.json({ count: result.count, etaRequestedAt: now.toISOString() });
+});
+
+// Update single item (must belong to tenant)
 itemsRouter.patch('/:id', async (req, res) => {
-  const userId = req.user!.userId;
+  const ctx = await getUserOrgContext(req.user!.userId);
   const existing = await prisma.punchItem.findFirst({
-    where: { id: req.params.id, project: { userId } },
+    where: { id: req.params.id, project: tenantScopeWhere(ctx) },
   });
   if (!existing) {
     res.status(404).json({ error: 'Item not found' });
     return;
   }
 
-  const { text, trade, assignee, status, priority, notes, location } = req.body;
+  const {
+    text,
+    trade,
+    assignee,
+    status,
+    priority,
+    notes,
+    location,
+    dueDate,
+    sendDate,
+    etaDate,
+    etaStatus,
+  } = req.body ?? {};
+
   if (status !== undefined && !isPunchItemStatus(status)) {
-    res.status(400).json({ error: 'status must be pending, wip, or done' });
+    res.status(400).json({ error: 'status must be pending, wip, done, or na' });
     return;
   }
+  if (etaStatus !== undefined && !VALID_ETA_STATUSES.has(etaStatus)) {
+    res.status(400).json({ error: 'etaStatus must be none, requested, or confirmed' });
+    return;
+  }
+
+  const computedEtaPatch: Record<string, unknown> = {};
+  if (etaDate !== undefined) {
+    const cleanEta = typeof etaDate === 'string' && etaDate.trim() ? etaDate.trim() : null;
+    computedEtaPatch.etaDate = cleanEta;
+    if (cleanEta && etaStatus === undefined) {
+      computedEtaPatch.etaStatus = 'confirmed';
+    } else if (!cleanEta && etaStatus === undefined && existing.etaStatus === 'confirmed') {
+      computedEtaPatch.etaStatus = existing.etaRequestedAt ? 'requested' : 'none';
+    }
+  }
+  if (etaStatus !== undefined) {
+    computedEtaPatch.etaStatus = etaStatus;
+    if (etaStatus === 'requested' && !existing.etaRequestedAt) {
+      computedEtaPatch.etaRequestedAt = new Date();
+    }
+  }
+
   const updateData = {
     ...(text !== undefined && { text }),
     ...(trade !== undefined && { trade }),
@@ -257,6 +510,9 @@ itemsRouter.patch('/:id', async (req, res) => {
     ...(priority !== undefined && { priority }),
     ...(notes !== undefined && { notes }),
     ...(location !== undefined && { location }),
+    ...(dueDate !== undefined && { dueDate: dueDate || null }),
+    ...(sendDate !== undefined && { sendDate: sendDate || null }),
+    ...computedEtaPatch,
   };
 
   if (status === undefined) {
@@ -268,9 +524,7 @@ itemsRouter.patch('/:id', async (req, res) => {
     return;
   }
 
-  // Couple status and completedAt with an optimistic compare-and-swap. If a
-  // concurrent status write wins, recompute from the newly persisted state so
-  // a reopened item can never retain a closure timestamp (or vice versa).
+  // Couple status and completedAt with optimistic compare-and-swap.
   let observedStatus = existing.status;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const completionPatch = completionPatchForStatusTransition(
@@ -295,7 +549,7 @@ itemsRouter.patch('/:id', async (req, res) => {
     }
 
     const latest = await prisma.punchItem.findFirst({
-      where: { id: existing.id, project: { userId } },
+      where: { id: existing.id, project: tenantScopeWhere(ctx) },
       select: { status: true },
     });
     if (!latest) {
@@ -310,9 +564,9 @@ itemsRouter.patch('/:id', async (req, res) => {
 
 // Save ordered trade-step scheduling for an item.
 itemsRouter.patch('/:id/schedule', async (req, res) => {
-  const userId = req.user!.userId;
+  const ctx = await getUserOrgContext(req.user!.userId);
   const existing = await prisma.punchItem.findFirst({
-    where: { id: req.params.id, project: { userId } },
+    where: { id: req.params.id, project: tenantScopeWhere(ctx) },
     include: { tradeSteps: { orderBy: { sequence: 'asc' } } },
   });
   if (!existing) {
@@ -400,11 +654,11 @@ itemsRouter.patch('/:id/schedule', async (req, res) => {
   res.json({ item });
 });
 
-// Delete item (must belong to one of the user's projects)
+// Delete item (must belong to tenant)
 itemsRouter.delete('/:id', async (req, res) => {
-  const userId = req.user!.userId;
+  const ctx = await getUserOrgContext(req.user!.userId);
   const item = await prisma.punchItem.findFirst({
-    where: { id: req.params.id, project: { userId } },
+    where: { id: req.params.id, project: tenantScopeWhere(ctx) },
     select: { id: true, photos: { select: { storagePath: true } } },
   });
   if (!item) {
@@ -416,7 +670,9 @@ itemsRouter.delete('/:id', async (req, res) => {
     item.photos.map((photo) => removeUploadedFile(photo.storagePath)),
   );
   cleanup.forEach((result) => {
-    if (result.status === 'rejected') console.error('[items] Failed to remove photo file', result.reason);
+    if (result.status === 'rejected') {
+      console.error('[items] Failed to remove photo file', result.reason);
+    }
   });
   res.json({ ok: true });
 });

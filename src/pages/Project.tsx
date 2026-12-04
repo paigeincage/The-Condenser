@@ -2,8 +2,9 @@ import { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ChevronDown, ChevronUp, ChevronRight, ChevronLeft, Send, Plus, X, FileText, Check, Mic, Camera,
-  Loader2, Search, MapPin, Zap, Pencil, Copy, Trash2, SlidersHorizontal, Settings, ListPlus,
-  ClipboardList, MoreHorizontal, Clock3, CheckSquare2, Square,
+  Loader2, Search, MapPin, Zap, Pencil, Copy, Trash2, SlidersHorizontal, ListPlus,
+  ClipboardList, MoreHorizontal, Clock3, CheckSquare2, Square, FileDown, Printer, GitMerge,
+  CalendarClock, Download, History,
 } from 'lucide-react';
 import { getProject, updateProject } from '../api/projects';
 import { updateItem, deleteItem, createItemsBulk, saveTradeSteps } from '../api/items';
@@ -11,8 +12,15 @@ import { listContacts } from '../api/contacts';
 import { ThemeToggle } from '../components/layout/ThemeToggle';
 import { SendModal } from '../components/send/SendModal';
 import { PhotoAttachments } from '../components/items/PhotoAttachments';
+import { DuplicateReviewModal } from '../components/items/DuplicateReviewModal';
 import { VoiceCapture } from '../components/voice/VoiceCapture';
 import { useDialogFocus } from '../hooks/useDialogFocus';
+import { useProfile } from '../hooks/useProfile';
+import { sendTradeFeedback } from '../api/items';
+import { deleteFile, downloadSourceFile } from '../api/files';
+import { printPunchReport } from '../services/communication';
+import { generatePunchListPdf } from '../services/pdfExport';
+import { findDuplicateGroups, isOpenItem, isOverdueItem, isStaleItem } from '../utils/duplicates';
 import { useUI } from '../stores/ui';
 import { BUILD_STAGES } from '../types';
 import type { Project as ProjectType, PunchItem, Contact, TradeStep } from '../types';
@@ -26,7 +34,7 @@ const TRADES = [
   'Pest Control', 'Uncategorized',
 ];
 
-type Filter = 'all' | 'open' | 'pending' | 'wip' | 'done';
+type Filter = 'all' | 'open' | 'pending' | 'wip' | 'done' | 'na';
 type GroupBy = 'trade' | 'room' | 'priority';
 type SourceFilter = 'all' | 'spec' | 'conf';
 
@@ -55,6 +63,9 @@ export function Project() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [detailItemId, setDetailItemId] = useState<string | null>(null);
   const [editingItem, setEditingItem] = useState<PunchItem | null>(null);
+  const [editingOriginalTrade, setEditingOriginalTrade] = useState<string>('');
+  const [showDuplicates, setShowDuplicates] = useState(false);
+  const profile = useProfile();
   const [stepsItem, setStepsItem] = useState<PunchItem | null>(null);
   const [showSend, setShowSend] = useState(false);
   const [sendItems, setSendItems] = useState<PunchItem[] | null>(null);
@@ -104,18 +115,22 @@ export function Project() {
 
   const statusCounts = {
     all: allItems.length,
-    open: allItems.filter((i) => i.status !== 'done').length,
+    open: allItems.filter(isOpenItem).length,
     pending: allItems.filter((i) => i.status === 'pending').length,
     wip: allItems.filter((i) => i.status === 'wip').length,
     done: allItems.filter((i) => i.status === 'done').length,
+    na: allItems.filter((i) => i.status === 'na').length,
   };
-  const priorityCount = allItems.filter((i) => i.priority === 'hot').length;
+  const priorityCount = allItems.filter((i) => isOpenItem(i) && i.priority === 'hot').length;
+  const duplicateCount = findDuplicateGroups(allItems).length;
   const sourceCounts = {
     all: allItems.length,
     spec: allItems.filter((i) => sourceLabel(i.source) === 'Spec Checklist').length,
     conf: allItems.filter((i) => sourceLabel(i.source) === 'Confirmation').length,
   };
-  const completionPct = allItems.length > 0 ? Math.round((statusCounts.done / allItems.length) * 100) : 0;
+  const activeDenominator = Math.max(0, allItems.length - statusCounts.na);
+  const completionPct =
+    activeDenominator > 0 ? Math.round((statusCounts.done / activeDenominator) * 100) : 0;
   const activeFilterCount =
     (filter !== 'all' ? 1 : 0) +
     (groupBy !== 'trade' ? 1 : 0) +
@@ -123,7 +138,7 @@ export function Project() {
 
   const q = search.trim().toLowerCase();
   const visible = allItems.filter((i) => {
-    if (filter === 'open' && i.status === 'done') return false;
+    if (filter === 'open' && !isOpenItem(i)) return false;
     if (filter !== 'all' && filter !== 'open' && i.status !== filter) return false;
     if (sourceFilter === 'spec' && sourceLabel(i.source) !== 'Spec Checklist') return false;
     if (sourceFilter === 'conf' && sourceLabel(i.source) !== 'Confirmation') return false;
@@ -149,8 +164,9 @@ export function Project() {
   });
 
   const groupProgress = (items: PunchItem[]) => {
-    const done = items.filter((i) => i.status === 'done').length;
-    return items.length ? Math.round((done / items.length) * 100) : 0;
+    const active = items.filter((i) => i.status !== 'na');
+    const done = active.filter((i) => i.status === 'done').length;
+    return active.length ? Math.round((done / active.length) * 100) : 0;
   };
 
   const selectedItems = allItems.filter((i) => selected.has(i.id));
@@ -174,7 +190,14 @@ export function Project() {
   };
 
   const cycleStatus = async (item: PunchItem) => {
-    const next = item.status === 'pending' ? 'wip' : item.status === 'wip' ? 'done' : 'pending';
+    const next: PunchItem['status'] =
+      item.status === 'pending'
+        ? 'wip'
+        : item.status === 'wip'
+          ? 'done'
+          : item.status === 'done'
+            ? 'na'
+            : 'pending';
     try {
       await updateItem(item.id, { status: next });
       load();
@@ -270,16 +293,55 @@ export function Project() {
       await updateItem(editingItem.id, {
         text: editingItem.text,
         trade: editingItem.trade,
+        status: editingItem.status,
         location: editingItem.location,
         priority: editingItem.priority,
         notes: editingItem.notes,
         assignee: editingItem.assignee,
+        dueDate: editingItem.dueDate || null,
+        etaDate: editingItem.etaDate || null,
       });
+      if (editingOriginalTrade && editingItem.trade && editingItem.trade !== editingOriginalTrade) {
+        void sendTradeFeedback(editingItem.text, editingOriginalTrade, editingItem.trade).catch(() => {});
+      }
       setEditingItem(null);
+      setEditingOriginalTrade('');
       load();
       addToast('Item updated', 'success');
     } catch {
       addToast('Failed to save', 'error');
+    }
+  };
+
+  const handleExportSitePdf = () => {
+    generatePunchListPdf({
+      siteAddress: project.address,
+      subtitle: [project.community, project.stage].filter(Boolean).join(' · '),
+      companyName: profile.companyName || 'The Condenser · BuildCore',
+      preparedBy: [profile.firstName, profile.lastName].filter(Boolean).join(' '),
+      items: visible.length ? visible : allItems,
+    });
+    addToast('PDF report downloaded', 'success');
+  };
+
+  const handlePrintSite = () => {
+    const ok = printPunchReport({
+      siteAddress: project.address,
+      subtitle: [project.community, project.stage].filter(Boolean).join(' · '),
+      companyName: profile.companyName || 'The Condenser · BuildCore',
+      preparedBy: [profile.firstName, profile.lastName].filter(Boolean).join(' '),
+      items: visible.length ? visible : allItems,
+    });
+    if (!ok) addToast('Allow popups to open print view', 'error');
+  };
+
+  const handleDeleteSourceFile = async (fileId: string) => {
+    try {
+      await deleteFile(fileId);
+      addToast('File deleted', 'success');
+      load();
+    } catch {
+      addToast('Failed to delete file', 'error');
     }
   };
 
@@ -301,7 +363,7 @@ export function Project() {
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[1.0625rem] font-bold leading-tight tracking-[-0.01em] text-[var(--text)]">
               {project.lot
-                ? `Lot ${project.lot}${project.community ? ` · ${project.community}` : ''}`
+                ? `Site ${project.lot}${project.community ? ` · ${project.community}` : ''}`
                 : project.address}
             </h1>
             <p className="mt-0.5 truncate text-xs text-[var(--text-3)]">
@@ -310,15 +372,46 @@ export function Project() {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <ThemeToggle className="!h-11 !w-11 !rounded-[11px] !border" />
+            {duplicateCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowDuplicates(true)}
+                aria-label="Review duplicates"
+                title={`${duplicateCount} duplicate group(s)`}
+                className="grid h-11 w-11 place-items-center rounded-[11px] border border-[var(--amber)]/40 bg-[var(--status-wip-bg)] text-[var(--amber)] transition-colors hover:border-[var(--amber)]"
+              >
+                <GitMerge size={17} strokeWidth={2.2} />
+              </button>
+            )}
+            {allItems.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={handlePrintSite}
+                  aria-label="Print punch list"
+                  className="hidden h-11 w-11 place-items-center rounded-[11px] border border-[var(--border)] bg-[var(--card)] text-[var(--text-2)] transition-colors hover:border-[var(--border-2)] hover:text-[var(--accent)] sm:grid"
+                >
+                  <Printer size={17} strokeWidth={2} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportSitePdf}
+                  aria-label="Export PDF report"
+                  className="grid h-11 w-11 place-items-center rounded-[11px] border border-[var(--border)] bg-[var(--card)] text-[var(--text-2)] transition-colors hover:border-[var(--border-2)] hover:text-[var(--accent)]"
+                >
+                  <FileDown size={17} strokeWidth={2} />
+                </button>
+              </>
+            )}
             <button
               type="button"
-              onClick={() => nav('/settings')}
-              aria-label="Settings"
-              className="grid h-11 w-11 place-items-center rounded-[11px] border border-[var(--border)] bg-[var(--card)] text-[var(--text-2)] transition-colors hover:border-[var(--border-2)] hover:text-[var(--accent)]"
+              onClick={() => nav('/trades?tab=log')}
+              aria-label="Communication log"
+              className="hidden h-11 w-11 place-items-center rounded-[11px] border border-[var(--border)] bg-[var(--card)] text-[var(--text-2)] transition-colors hover:border-[var(--border-2)] hover:text-[var(--accent)] sm:grid"
             >
-              <Settings size={18} strokeWidth={2} />
+              <History size={17} strokeWidth={2} />
             </button>
+            <ThemeToggle className="!h-11 !w-11 !rounded-[11px] !border" />
             {allItems.length > 0 && (
               <button
                 type="button"
@@ -512,6 +605,7 @@ export function Project() {
                       ['pending', 'Pending', statusCounts.pending],
                       ['wip', 'In progress', statusCounts.wip],
                       ['done', 'Done', statusCounts.done],
+                      ['na', 'N/A', statusCounts.na],
                     ] as const).map(([key, label, count]) => (
                       <button
                         type="button"
@@ -618,6 +712,8 @@ export function Project() {
           files={project.files}
           open={!collapsed.__files}
           onToggle={() => setCollapsed((current) => ({ ...current, __files: !current.__files }))}
+          onDownload={(file) => void downloadSourceFile(file).catch(() => addToast('Download failed', 'error'))}
+          onDelete={(fileId) => void handleDeleteSourceFile(fileId)}
         />
       )}
 
@@ -709,7 +805,10 @@ export function Project() {
                         onCopy={() => copyItem(item)}
                         onSend={() => openSend([item])}
                         onOpenDetail={() => setDetailItemId(item.id)}
-                        onEdit={() => setEditingItem({ ...item })}
+                        onEdit={() => {
+                          setEditingOriginalTrade(item.trade);
+                          setEditingItem({ ...item });
+                        }}
                         onDelete={() => handleDelete(item)}
                         onTradeSteps={() => setStepsItem(item)}
                       />
@@ -755,7 +854,7 @@ export function Project() {
 
       {/* Sticky bottom bar */}
       <div
-        className="pointer-events-none fixed left-0 right-0 z-30 bg-gradient-to-t from-[var(--bg)] via-[var(--bg)] to-transparent px-4 pb-2 pt-5"
+        className="no-print pointer-events-none fixed left-0 right-0 z-30 bg-gradient-to-t from-[var(--bg)] via-[var(--bg)] to-transparent px-4 pb-2 pt-5 lg:left-[224px] lg:bottom-0"
         style={{ bottom: 'calc(58px + max(8px, env(safe-area-inset-bottom)))' }}
       >
         <div className="pointer-events-auto mx-auto flex h-14 max-w-[680px] items-center gap-1.5 rounded-[16px] border border-[var(--border)] bg-[var(--card)] p-1.5 shadow-[0_4px_18px_rgba(0,0,0,0.16)] lg:max-w-[880px]">
@@ -796,7 +895,27 @@ export function Project() {
       </div>
 
       {showSend && (
-        <SendModal items={sendItems ?? allItems} projectAddress={project.address} onClose={() => { setShowSend(false); setSendItems(null); }} />
+        <SendModal
+          items={sendItems ?? allItems}
+          projectId={project.id}
+          projectAddress={project.address}
+          onSent={load}
+          onClose={() => {
+            setShowSend(false);
+            setSendItems(null);
+          }}
+        />
+      )}
+
+      {showDuplicates && (
+        <DuplicateReviewModal
+          items={allItems}
+          onClose={() => setShowDuplicates(false)}
+          onMerged={() => {
+            setShowDuplicates(false);
+            load();
+          }}
+        />
       )}
 
       {showVoice && (
@@ -812,6 +931,7 @@ export function Project() {
           onClose={() => setDetailItemId(null)}
           onEdit={() => {
             setDetailItemId(null);
+            setEditingOriginalTrade(detailItem.trade);
             setEditingItem({ ...detailItem });
           }}
           onTradeSteps={() => {
@@ -884,16 +1004,19 @@ function PunchItemRow({
   const [actionsOpen, setActionsOpen] = useState(false);
   const done = item.status === 'done';
   const wip = item.status === 'wip';
+  const isNa = item.status === 'na';
+  const overdue = isOverdueItem(item);
+  const stale = isStaleItem(item);
 
   return (
     <article
       className={`rounded-[14px] border bg-[var(--card)] shadow-[var(--shadow-card)] transition-colors ${
         selected
           ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
-          : item.priority === 'hot'
+          : item.priority === 'hot' || overdue
             ? 'border-[var(--red)]/40'
             : 'border-[var(--border)]'
-      } ${done ? 'opacity-65' : ''}`}
+      } ${done || isNa ? 'opacity-65' : ''}`}
     >
       <div className="p-3.5 sm:p-4">
         <div className="flex items-start gap-2.5">
@@ -909,13 +1032,17 @@ function PunchItemRow({
                   ? 'border-[var(--green)] bg-[var(--green)] text-white'
                   : wip
                     ? 'border-[var(--amber)] bg-[var(--status-wip-bg)] text-[var(--amber)]'
-                    : 'border-[var(--border-2)] bg-[var(--card)] text-[var(--text-3)]'
+                    : isNa
+                      ? 'border-[var(--border-2)] bg-[var(--card-2)] text-[var(--text-3)]'
+                      : 'border-[var(--border-2)] bg-[var(--card)] text-[var(--text-3)]'
               }`}
             >
               {done ? (
                 <Check size={14} strokeWidth={3} />
               ) : wip ? (
                 <span className="h-2 w-2 rounded-full bg-[var(--amber)]" />
+              ) : isNa ? (
+                <span className="text-[9px] font-extrabold">N/A</span>
               ) : null}
             </span>
           </button>
@@ -928,23 +1055,45 @@ function PunchItemRow({
           >
             <span
               className={`block break-words text-[1rem] font-semibold leading-[1.4] ${
-                done ? 'text-[var(--text-3)] line-through' : 'text-[var(--text)]'
+                done || isNa ? 'text-[var(--text-3)] line-through' : 'text-[var(--text)]'
               }`}
             >
               {item.text}
             </span>
-            <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.78125rem] font-medium text-[var(--text-2)]">
+            <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.78125rem] font-medium text-[var(--text-2)]">
               {item.location && (
                 <>
                   <MapPin size={13} strokeWidth={2} className="shrink-0" />
                   <span className="truncate">{item.location}</span>
                 </>
               )}
+              {item.dueDate && (
+                <span className={overdue ? 'font-bold text-[var(--red)]' : 'text-[var(--text-2)]'}>
+                  {overdue ? 'Overdue' : 'Due'} {formatCompactDate(item.dueDate)}
+                </span>
+              )}
+              {item.etaDate ? (
+                <span className="inline-flex items-center gap-1 font-semibold text-[var(--green)]">
+                  <CalendarClock size={12} />
+                  ETA {formatCompactDate(item.etaDate)}
+                </span>
+              ) : item.etaStatus === 'requested' ? (
+                <span className="inline-flex items-center gap-1 font-semibold text-[var(--amber)]">
+                  <CalendarClock size={12} />
+                  ETA requested
+                </span>
+              ) : null}
+              {stale && (
+                <span className="font-semibold text-[var(--amber)]">&gt;72h stale</span>
+              )}
               {item.priority === 'hot' && (
                 <span className="font-semibold text-[var(--red)]">priority</span>
               )}
               {item.priority === 'elevated' && (
                 <span className="font-semibold text-[var(--amber)]">elevated</span>
+              )}
+              {isNa && (
+                <span className="font-semibold text-[var(--text-3)]">N/A</span>
               )}
             </span>
           </button>
@@ -1136,11 +1285,13 @@ function CardAction({
 }
 
 function FilesCollapse({
-  files, open, onToggle,
+  files, open, onToggle, onDownload, onDelete,
 }: {
   files: NonNullable<ProjectType['files']>;
   open: boolean;
   onToggle: () => void;
+  onDownload: (file: NonNullable<ProjectType['files']>[number]) => void;
+  onDelete: (fileId: string) => void;
 }) {
   return (
     <div className="mb-4">
@@ -1164,7 +1315,7 @@ function FilesCollapse({
       {open && (
         <div className="mt-2 space-y-2">
           {files.map((f) => (
-            <div key={f.id} className="flex min-h-14 items-center justify-between rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-3 shadow-sm">
+            <div key={f.id} className="flex min-h-14 items-center justify-between gap-2 rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-3 shadow-sm">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-semibold text-[var(--text)]">{f.originalName}</p>
                 <p className="font-mono text-[0.625rem] uppercase tracking-wider text-[var(--text-3)]">
@@ -1174,7 +1325,7 @@ function FilesCollapse({
                 </p>
               </div>
               <span
-                className={`ml-2 shrink-0 rounded-md border px-2 py-1 text-[0.5625rem] font-bold uppercase tracking-wider ${
+                className={`shrink-0 rounded-md border px-2 py-1 text-[0.5625rem] font-bold uppercase tracking-wider ${
                   f.extractionStatus === 'done'
                     ? 'bg-[var(--green)]/10 text-[var(--green)] border-[var(--green)]/30'
                     : f.extractionStatus === 'processing'
@@ -1186,6 +1337,22 @@ function FilesCollapse({
               >
                 {f.extractionStatus}
               </span>
+              <button
+                type="button"
+                onClick={() => onDownload(f)}
+                aria-label={`Download ${f.originalName}`}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[var(--border)] text-[var(--text-2)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+              >
+                <Download size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onDelete(f.id)}
+                aria-label={`Delete ${f.originalName}`}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-[var(--border)] text-[var(--text-3)] hover:border-[var(--red)] hover:text-[var(--red)]"
+              >
+                <Trash2 size={14} />
+              </button>
             </div>
           ))}
         </div>
@@ -1224,14 +1391,16 @@ function ItemDetailSheet({
   const dialogRef = useDialogFocus<HTMLElement>({ onClose });
   const source = sourceLabel(item.source);
   const projectLabel = project.lot
-    ? `Lot ${project.lot}${project.community ? ` · ${project.community}` : ''}`
+    ? `Site ${project.lot}${project.community ? ` · ${project.community}` : ''}`
     : project.community || project.address;
   const nextStatusLabel =
     item.status === 'pending'
       ? 'Start work'
       : item.status === 'wip'
         ? 'Mark done'
-        : 'Reopen item';
+        : item.status === 'done'
+          ? 'Mark N/A'
+          : 'Reopen item';
   const updatedAt = new Date(item.updatedAt);
   const updatedLabel = Number.isNaN(updatedAt.getTime())
     ? 'Recently updated'
@@ -1613,6 +1782,43 @@ function EditItemModal({
                 <option value="elevated">Elevated</option>
                 <option value="hot">Priority</option>
               </select>
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <Field label="Status">
+              <select
+                className="h-11 w-full rounded-[10px] border border-[var(--border)] bg-[var(--card-2)] px-2.5 text-sm text-[var(--text)] outline-none transition-colors focus:border-[var(--accent)]"
+                value={item.status}
+                onChange={(e) => onChange({ ...item, status: e.target.value as PunchItem['status'] })}
+              >
+                <option value="pending">Open</option>
+                <option value="wip">WIP</option>
+                <option value="done">Done</option>
+                <option value="na">N/A</option>
+              </select>
+            </Field>
+            <Field label="Due Date">
+              <input
+                type="date"
+                className="h-11 w-full rounded-[10px] border border-[var(--border)] bg-[var(--card-2)] px-2 text-xs text-[var(--text)] outline-none transition-colors focus:border-[var(--accent)]"
+                value={item.dueDate || ''}
+                onChange={(e) => onChange({ ...item, dueDate: e.target.value || null })}
+              />
+            </Field>
+            <Field label="Trade ETA">
+              <input
+                type="date"
+                className="h-11 w-full rounded-[10px] border border-[var(--border)] bg-[var(--card-2)] px-2 text-xs text-[var(--text)] outline-none transition-colors focus:border-[var(--accent)]"
+                value={item.etaDate || ''}
+                onChange={(e) =>
+                  onChange({
+                    ...item,
+                    etaDate: e.target.value || null,
+                    etaStatus: e.target.value ? 'confirmed' : item.etaStatus,
+                  })
+                }
+              />
             </Field>
           </div>
 

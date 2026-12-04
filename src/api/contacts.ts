@@ -17,7 +17,13 @@ export async function listContacts(search?: string) {
     if (!session || !isCurrentSession(session) || !isActiveLocalDataContext(context)) {
       throw new SessionChangedError();
     }
-    if (result.contacts.some((contact) => contact.userId !== session.user.id)) {
+    if (
+      result.contacts.some(
+        (contact) =>
+          contact.userId !== session.user.id &&
+          !(contact.organizationId && session.user.organizationIds?.includes(contact.organizationId)),
+      )
+    ) {
       throw new Error('The server returned a contact from another account');
     }
     if (!search) {

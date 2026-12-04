@@ -1,0 +1,11 @@
+# The Condenser — Decision Log
+
+| ID | Date | Decision | Rationale | Approved By |
+|---|---|---|---|---|
+| D-001 | 2026-12-03 | Promote `C:\Users\Admin\Desktop\condenser-unified` as canonical source of truth; mirror to `C:\Users\Admin\the-condenser-unified` for active work while preserving Desktop copy & older `the-condenser-app` untouched | 15 commits ahead of `paigeincage/The-Condenser` (persistent photos, per-user IndexedDB isolation, local OCR, playbooks, Railway `/data` volume, 20+ tests) and already live at `condenser-unified-production.up.railway.app` | Paige Beltran |
+| D-002 | 2026-12-03 | Keep Railway-only architecture; eliminate Vercel from `the-condenser-landing`; target `condenser-unified` as canonical app Railway service | Aligns with Non-Negotiable Rules; stops drift across 4 Condenser Railway services | Paige Beltran |
+| D-003 | 2026-12-03 | Make `the-condenser-landing` (`BuildCoreOperations-Landing-Page`) canonical marketing site matching Section 10 pricing (Starter Free / Pro $39 / Team $29/seat / Enterprise Custom, 7-day trial, no card, Founding User CTA) | Already conforms to Section 10 commercial terms; `BuildCore` repo had conflicting $29/$24 60-day terms | Paige Beltran |
+| D-004 | 2026-12-03 | Keep `condenser-unified`'s local deterministic rules + offline OCR as primary extractor; add optional user-triggered chunked Claude fallback + `.zip` intake + 72h aging | Zero AI credit burn for standard reports while handling non-standard PDFs gracefully | Paige Beltran |
+| D-005 | 2026-12-03 | Keep Home Build Playbooks; keep `end-game` Plans Library out of scope for this release | Preserves working shipped functionality without scope creep | Paige Beltran |
+| D-006 | 2026-12-03 | Add zero-breaking-change `Organization` & `OrganizationMember` tenancy (auto personal org per user + invite members) | Satisfies Section 6 & 8 multi-user / tenant-isolation requirements while preserving 100% single-user simplicity | Paige Beltran |
+| D-007 | 2026-12-03 | Hold all pushes to GitHub `main`, production Railway deploys, and GoDaddy DNS cutovers until Stage 7 explicit owner approval | Honors Non-Negotiable Rule: no production push or DB mutation without explicit approval | Paige Beltran |

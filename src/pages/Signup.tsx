@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { UserPlus } from 'lucide-react';
 import { register } from '../api/auth';
 import { useAuth } from '../stores/auth';
@@ -7,11 +7,15 @@ import { useAuth } from '../stores/auth';
 const INPUT_CLASS =
   'min-h-[52px] w-full rounded-[14px] border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-base text-[var(--text)] outline-none placeholder:text-[var(--text-3)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-tint)]';
 
-const LABEL_CLASS = 'mb-1.5 block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]';
+const LABEL_CLASS =
+  'mb-1.5 block text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]';
 
 export function Signup() {
   const nav = useNavigate();
+  const [searchParams] = useSearchParams();
   const setAuth = useAuth((s) => s.setAuth);
+  const selectedPlan = searchParams.get('plan');
+  const isTrial = searchParams.get('trial') === '7d' || !!selectedPlan;
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -54,9 +58,15 @@ export function Signup() {
               <UserPlus size={24} strokeWidth={2} />
             </div>
           </div>
-          <div className="text-sm font-bold text-[var(--accent)]">Condenser</div>
-          <h1 className="mt-3 text-2xl font-bold tracking-[-0.02em] text-[var(--text)]">Create your account</h1>
-          <p className="mt-1 text-sm text-[var(--text-2)]">Punch lists, condensed.</p>
+          <div className="text-sm font-bold text-[var(--accent)]">The Condenser · BuildCore</div>
+          <h1 className="mt-3 text-2xl font-bold tracking-[-0.02em] text-[var(--text)]">
+            Create your account
+          </h1>
+          <p className="mt-1 text-sm text-[var(--text-2)]">
+            {isTrial
+              ? `7-day free trial${selectedPlan ? ` (${selectedPlan})` : ''} · No credit card required`
+              : 'Punch lists, condensed.'}
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="app-card space-y-4 !p-5">
@@ -71,7 +81,7 @@ export function Signup() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               className={INPUT_CLASS}
-              placeholder="Paige Beltran"
+              placeholder="Your full name"
               required
             />
           </div>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { CheckCircle2, FileSearch } from 'lucide-react';
+import { CheckCircle2, FileSearch, Sparkles } from 'lucide-react';
 import { uploadFiles, extractFile } from '../api/files';
 import { getProject } from '../api/projects';
 import { createItemsBulk } from '../api/items';
@@ -8,6 +8,7 @@ import { TopBar } from '../components/layout/TopBar';
 import { DropZone } from '../components/intake/DropZone';
 import { ExtractionReview, type ReviewItem } from '../components/intake/ExtractionReview';
 import { useUI } from '../stores/ui';
+import type { SourceFile } from '../types';
 
 export function Intake() {
   const { id: projectId } = useParams<{ id: string }>();
@@ -16,6 +17,7 @@ export function Intake() {
 
   const [projectAddress, setProjectAddress] = useState('');
   const [files, setFiles] = useState<File[]>([]);
+  const [failedFiles, setFailedFiles] = useState<SourceFile[]>([]);
   const [extracting, setExtracting] = useState(false);
 
   useEffect(() => {
@@ -23,10 +25,47 @@ export function Intake() {
       getProject(projectId).then((r) => setProjectAddress(r.project.address)).catch(() => {});
     }
   }, [projectId]);
+
   const [extractProgress, setExtractProgress] = useState('');
   const [reviewItems, setReviewItems] = useState<ReviewItem[]>([]);
   const [showReview, setShowReview] = useState(false);
   const [committing, setCommitting] = useState(false);
+
+  const runExtraction = async (uploaded: SourceFile[], mode: 'local' | 'ai') => {
+    const allItems: ReviewItem[] = [];
+    const failedList: SourceFile[] = [];
+    let successfulFiles = 0;
+
+    for (const uf of uploaded) {
+      setExtractProgress(
+        mode === 'ai'
+          ? `Running AI extraction on ${uf.originalName}…`
+          : `Extracting: ${uf.originalName}…`,
+      );
+      try {
+        const result = await extractFile(uf.id, mode);
+        allItems.push(
+          ...result.items.map((item) => ({
+            ...item,
+            selected: !item.repaired,
+            fileId: uf.id,
+            fileName: uf.originalName,
+          })),
+        );
+        successfulFiles += 1;
+      } catch (err) {
+        failedList.push(uf);
+        addToast(`Failed: ${uf.originalName} — ${err}`, 'error');
+      }
+    }
+
+    setFailedFiles(failedList);
+    if (successfulFiles === 0) return;
+
+    setReviewItems(allItems);
+    setShowReview(true);
+    addToast(`Extracted ${allItems.length} items`, 'success');
+  };
 
   const handleExtract = async () => {
     if (!files.length || !projectId) return;
@@ -35,43 +74,20 @@ export function Intake() {
 
     try {
       const { files: uploaded } = await uploadFiles(projectId, files, projectAddress);
-      const allItems: ReviewItem[] = [];
-      let successfulFiles = 0;
-      let failedFiles = 0;
-
-      for (const uf of uploaded) {
-        setExtractProgress(`Extracting: ${uf.originalName}...`);
-        try {
-          const result = await extractFile(uf.id);
-          allItems.push(
-            ...result.items.map((item) => ({
-              ...item,
-              selected: !item.repaired,
-              fileId: uf.id,
-              fileName: uf.originalName,
-            }))
-          );
-          successfulFiles += 1;
-        } catch (err) {
-          failedFiles += 1;
-          addToast(`Failed: ${uf.originalName} — ${err}`, 'error');
-        }
-      }
-
-      if (successfulFiles === 0) return;
-
-      setReviewItems(allItems);
-      setShowReview(true);
-      if (failedFiles > 0) {
-        addToast(
-          `Extracted ${allItems.length} items from ${successfulFiles} file(s); ${failedFiles} failed`,
-          'info',
-        );
-      } else {
-        addToast(`Extracted ${allItems.length} items`, 'success');
-      }
+      await runExtraction(uploaded, 'local');
     } catch (err) {
       addToast(`Upload failed: ${err}`, 'error');
+    } finally {
+      setExtracting(false);
+      setExtractProgress('');
+    }
+  };
+
+  const handleAiFallback = async () => {
+    if (!failedFiles.length) return;
+    setExtracting(true);
+    try {
+      await runExtraction(failedFiles, 'ai');
     } finally {
       setExtracting(false);
       setExtractProgress('');
@@ -91,7 +107,7 @@ export function Intake() {
           source: item.fileName,
           sourceFileId: item.fileId,
           location: item.location || '',
-        }))
+        })),
       );
       addToast(`Added ${selected.length} items`, 'success');
       nav(`/project/${projectId}`);
@@ -111,14 +127,20 @@ export function Intake() {
         </p>
         <div className="mt-3 flex gap-1.5" aria-label={showReview ? 'Step 2 of 2' : 'Step 1 of 2'}>
           <span className="h-1 flex-1 rounded-full bg-[var(--accent)]" />
-          <span className={`h-1 flex-1 rounded-full ${showReview ? 'bg-[var(--accent)]' : 'bg-[var(--card-3)]'}`} />
+          <span
+            className={`h-1 flex-1 rounded-full ${
+              showReview ? 'bg-[var(--accent)]' : 'bg-[var(--card-3)]'
+            }`}
+          />
         </div>
       </div>
 
       {!showReview ? (
         <div className="space-y-4">
           <div>
-            <h2 className="text-base font-semibold text-[var(--text)]">Choose an inspection file</h2>
+            <h2 className="text-base font-semibold text-[var(--text)]">
+              Choose an inspection file or .zip bundle
+            </h2>
             <p className="mt-1 text-[13px] leading-5 text-[var(--text-2)]">
               We&apos;ll extract the items and group them by trade. Nothing is added until you review it.
             </p>
@@ -128,11 +150,13 @@ export function Intake() {
             <div className="app-card !p-5">
               <div className="flex items-center gap-4">
                 <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[var(--accent-tint)]">
-                  <div className="absolute inset-1 rounded-full border-[3px] border-[var(--accent)] border-r-transparent animate-spin" />
+                  <div className="absolute inset-1 animate-spin rounded-full border-[3px] border-[var(--accent)] border-r-transparent" />
                   <FileSearch size={20} className="text-[var(--accent)]" />
                 </div>
                 <div>
-                  <p className="text-base font-semibold text-[var(--text)]">Reading inspection report…</p>
+                  <p className="text-base font-semibold text-[var(--text)]">
+                    Reading inspection report…
+                  </p>
                   <p className="mt-1 text-xs text-[var(--text-2)]">{extractProgress}</p>
                 </div>
               </div>
@@ -142,13 +166,31 @@ export function Intake() {
               </div>
             </div>
           ) : (
-            <button
-              onClick={handleExtract}
-              disabled={!files.length}
-              className="app-btn-primary min-h-[52px] w-full disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Review extracted items
-            </button>
+            <div className="space-y-2.5">
+              {failedFiles.length > 0 && (
+                <div className="flex flex-col gap-2 rounded-xl border border-[var(--amber)]/40 bg-[var(--status-wip-bg)] p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="text-xs text-[var(--text)]">
+                    <strong>Unrecognized layout?</strong> Try chunked AI extraction fallback for{' '}
+                    {failedFiles.length} file(s).
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAiFallback}
+                    className="app-btn-primary !min-h-9 shrink-0 px-3 text-xs"
+                  >
+                    <Sparkles size={13} />
+                    Try AI Fallback
+                  </button>
+                </div>
+              )}
+              <button
+                onClick={handleExtract}
+                disabled={!files.length}
+                className="app-btn-primary min-h-[52px] w-full disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Review extracted items
+              </button>
+            </div>
           )}
         </div>
       ) : (

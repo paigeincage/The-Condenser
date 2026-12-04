@@ -17,6 +17,9 @@ export default defineRailway(() => {
     healthcheck: "/api/health",
     env: {
       ANTHROPIC_API_KEY: preserve(),
+      BEEHIIV_API_KEY: preserve(),
+      BEEHIIV_PUBLICATION_ID: preserve(),
+      CORS_ORIGIN: preserve(),
       DATABASE_URL: preserve(),
       JWT_SECRET: preserve(),
       NODE_ENV: preserve(),

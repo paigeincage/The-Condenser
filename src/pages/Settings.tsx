@@ -1,8 +1,12 @@
 import { useNavigate } from 'react-router-dom';
 import {
+  BarChart3,
   Bell,
+  BookOpen,
+  Building2,
   ChevronRight,
   Eye,
+  FileText,
   Home,
   Languages,
   LogOut,
@@ -28,21 +32,45 @@ interface BusinessRow {
 
 const BUSINESS_ROWS: BusinessRow[] = [
   {
-    to: '/settings/contacts',
-    title: 'Contacts',
-    description: 'Trade partners and send preferences',
+    to: '/settings/organization',
+    title: 'Organization & Team',
+    description: 'Company workspace, team members & shared sites',
+    Icon: Building2,
+  },
+  {
+    to: '/settings/templates',
+    title: 'Message & ETA Templates',
+    description: 'Reusable Email, SMS, and ETA request templates',
+    Icon: FileText,
+  },
+  {
+    to: '/dashboard',
+    title: 'Analytics & Overdue',
+    description: 'Completion velocity, busiest trades & overdue items',
+    Icon: BarChart3,
+  },
+  {
+    to: '/playbooks',
+    title: 'Build Playbooks',
+    description: '89-day residential construction schedules',
+    Icon: BookOpen,
+  },
+  {
+    to: '/trades?tab=directory',
+    title: 'Trade Partners',
+    description: 'Subcontractor contacts & preferred send channels',
     Icon: Users,
   },
   {
     to: '/settings/communities',
-    title: 'Communities & Homes',
-    description: 'Neighborhoods, lots, and build stages',
+    title: 'Communities & Sites',
+    description: 'Subdivisions, addresses, and build stages',
     Icon: Home,
   },
   {
     to: '/settings/field-language',
     title: 'Field Language',
-    description: 'Terms that auto-route to trades',
+    description: 'Custom jobsite terms routed to trades',
     Icon: Languages,
   },
 ];
@@ -50,6 +78,7 @@ const BUSINESS_ROWS: BusinessRow[] = [
 export function Settings() {
   const nav = useNavigate();
   const clearAuth = useAuth((state) => state.clearAuth);
+  const authUser = useAuth((state) => state.user);
   const profile = useProfile();
 
   const handleLogout = async () => {
@@ -59,14 +88,18 @@ export function Settings() {
 
   const fullName =
     [profile.firstName, profile.lastName].filter(Boolean).join(' ') ||
+    authUser?.name ||
     'Your Profile';
+  const company = profile.companyName || authUser?.company || '';
+  const email = profile.email || authUser?.email || '';
   const initials =
-    [profile.firstName, profile.lastName]
+    fullName
+      .split(/\s+/)
       .filter(Boolean)
       .map((name) => name[0])
       .join('')
       .slice(0, 2)
-      .toUpperCase() || 'C';
+      .toUpperCase() || 'CM';
   const appearance: AppearanceChoice = profile.themeMode ?? 'auto';
   const notificationSummary = [
     profile.notifySendConfirmations && 'send confirmations',
@@ -80,16 +113,16 @@ export function Settings() {
   };
 
   return (
-    <div className="min-w-0 pb-8">
-      <TopBar title="Settings" />
+    <div className="mx-auto max-w-[960px] min-w-0 pb-8">
+      <TopBar title="Me" />
       <p className="-mt-4 mb-5 text-[0.8125rem] text-[var(--text-2)]">
-        Account, defaults &amp; message templates
+        Account, organization, templates &amp; field preferences
       </p>
 
       <button
         type="button"
         onClick={() => nav('/settings/profile')}
-        className="app-card app-card--interactive mb-6 w-full text-left group animate-fade-up"
+        className="app-card app-card--interactive group mb-6 w-full text-left animate-fade-up"
       >
         <div className="flex items-center gap-3.5">
           <div
@@ -110,14 +143,14 @@ export function Settings() {
             <div className="truncate text-base font-bold tracking-[-0.01em] text-[var(--text)]">
               {fullName}
             </div>
-            {profile.companyName && (
+            {company && (
               <div className="truncate text-[0.78125rem] text-[var(--text-2)]">
-                {profile.companyName}
+                {company}
               </div>
             )}
-            {profile.email && (
+            {email && (
               <div className="truncate text-xs text-[var(--text-2)]">
-                {profile.email}
+                {email}
               </div>
             )}
           </div>
@@ -128,9 +161,42 @@ export function Settings() {
       </button>
 
       <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2 lg:gap-5">
+        <section className="min-w-0 animate-fade-up lg:row-span-2">
+          <h2 className="mb-2 px-1 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
+            Workspace &amp; Tools
+          </h2>
+          <div className="app-card !p-0 divide-y divide-[var(--border)] overflow-hidden">
+            {BUSINESS_ROWS.map(({ to, title, description, Icon }) => (
+              <button
+                key={to}
+                type="button"
+                onClick={() => nav(to)}
+                className="group flex min-h-[64px] w-full items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-[var(--card-2)]"
+              >
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent)]">
+                  <Icon size={18} strokeWidth={2} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-[var(--text)]">
+                    {title}
+                  </div>
+                  <div className="break-words text-xs text-[var(--text-2)]">
+                    {description}
+                  </div>
+                </div>
+                <ChevronRight
+                  size={16}
+                  strokeWidth={2}
+                  className="shrink-0 text-[var(--text-3)] transition-colors group-hover:text-[var(--accent)]"
+                />
+              </button>
+            ))}
+          </div>
+        </section>
+
         <section className="min-w-0 animate-fade-up">
           <h2 className="mb-2 px-1 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
-            Sending defaults
+            Sending Defaults
           </h2>
           <div className="app-card !p-0 overflow-hidden">
             <div className="flex min-h-[72px] flex-wrap items-center gap-3 px-4 py-3.5">
@@ -139,7 +205,7 @@ export function Settings() {
                   Default channel
                 </div>
                 <div className="text-xs leading-5 text-[var(--text-2)]">
-                  Used when a contact has no preference
+                  Used when a trade partner has no preference
                 </div>
               </div>
               <div
@@ -169,67 +235,11 @@ export function Settings() {
           </div>
         </section>
 
-        <section className="min-w-0 animate-fade-up lg:row-span-2">
-          <h2 className="mb-2 px-1 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
-            Your business
-          </h2>
-          <div className="app-card !p-0 overflow-hidden divide-y divide-[var(--border)]">
-            {BUSINESS_ROWS.map(({ to, title, description, Icon }) => (
-              <button
-                key={to}
-                type="button"
-                onClick={() => nav(to)}
-                className="group flex min-h-[68px] w-full items-center gap-3.5 px-4 py-3 text-left transition-colors hover:bg-[var(--card-2)]"
-              >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent)]">
-                  <Icon size={18} strokeWidth={2} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-semibold text-[var(--text)]">
-                    {title}
-                  </div>
-                  <div className="break-words text-xs text-[var(--text-2)]">
-                    {description}
-                  </div>
-                </div>
-                <ChevronRight
-                  size={16}
-                  strokeWidth={2}
-                  className="shrink-0 text-[var(--text-3)] transition-colors group-hover:text-[var(--accent)]"
-                />
-              </button>
-            ))}
-          </div>
-        </section>
-
         <section className="min-w-0 animate-fade-up">
           <h2 className="mb-2 px-1 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
-            Message template
+            App &amp; Privacy
           </h2>
-          <button
-            type="button"
-            onClick={() => nav('/settings/templates')}
-            className="app-card app-card--interactive !p-0 w-full overflow-hidden text-left"
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
-              <div className="text-xs font-semibold text-[var(--text)]">
-                Punch list intro
-              </div>
-              <div className="text-[0.6875rem] font-semibold text-[var(--accent)]">
-                Edit
-              </div>
-            </div>
-            <div className="bg-[var(--bg)] px-4 py-3 font-mono text-xs leading-5 text-[var(--text-2)]">
-              {profile.textIntro}
-            </div>
-          </button>
-        </section>
-
-        <section className="min-w-0 animate-fade-up">
-          <h2 className="mb-2 px-1 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
-            App
-          </h2>
-          <div className="app-card !p-0 overflow-hidden divide-y divide-[var(--border)]">
+          <div className="app-card !p-0 divide-y divide-[var(--border)] overflow-hidden">
             <div className="flex min-h-[68px] flex-wrap items-center gap-3 px-4 py-3">
               <button
                 type="button"
@@ -281,7 +291,7 @@ export function Settings() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-semibold text-[var(--text)]">
-                  Notifications
+                  Notifications &amp; Quiet Hours
                 </div>
                 <div className="truncate text-xs text-[var(--text-2)]">
                   {notificationSummary.length
@@ -295,25 +305,17 @@ export function Settings() {
                 className="shrink-0 text-[var(--text-3)] transition-colors group-hover:text-[var(--accent)]"
               />
             </button>
-          </div>
-        </section>
 
-        <section className="min-w-0 animate-fade-up">
-          <h2 className="mb-2 px-1 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-[var(--text-2)]">
-            Data &amp; privacy
-          </h2>
-          <div className="app-card !p-4">
-            <div className="flex items-start gap-3">
+            <div className="flex items-start gap-3 px-4 py-3.5">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-[var(--green)]/10 text-[var(--green)]">
                 <ShieldCheck size={19} strokeWidth={2} />
               </div>
               <div>
                 <div className="text-sm font-semibold text-[var(--text)]">
-                  Account-isolated offline data
+                  Tenant-isolated data
                 </div>
                 <p className="mt-0.5 text-xs leading-5 text-[var(--text-2)]">
-                  Each account has separate device storage. Signing out detaches and
-                  clears the active account cache before returning to login.
+                  Separate device storage per account; signing out clears cached device data cleanly.
                 </p>
               </div>
             </div>

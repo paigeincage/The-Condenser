@@ -2,7 +2,7 @@ export interface ItemCompletionPatch {
   completedAt?: Date | null;
 }
 
-export const PUNCH_ITEM_STATUSES = ['pending', 'wip', 'done'] as const;
+export const PUNCH_ITEM_STATUSES = ['pending', 'wip', 'done', 'na'] as const;
 export type PunchItemStatus = (typeof PUNCH_ITEM_STATUSES)[number];
 
 export function isPunchItemStatus(value: unknown): value is PunchItemStatus {

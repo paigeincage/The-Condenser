@@ -720,3 +720,75 @@ html[data-large-text] .project-schedule-grid > label {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+
+/* Desktop left navigation rail (>= 1024px) */
+.app-desktop-rail {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  width: 224px;
+  flex-direction: column;
+  background: var(--card);
+  border-right: 1px solid var(--border);
+}
+
+.app-desktop-rail__link {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 11px;
+  padding: 0 12px;
+  border-radius: 11px;
+  color: var(--text-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.app-desktop-rail__link:hover {
+  background: var(--card-2);
+  color: var(--text);
+}
+
+.app-desktop-rail__link--active,
+.app-desktop-rail__link--active:hover {
+  background: var(--accent-tint);
+  color: var(--accent-foreground);
+  font-weight: 700;
+}
+
+@media (min-width: 1024px) {
+  .app-main-with-rail {
+    padding-left: 224px;
+    padding-bottom: 32px;
+  }
+}
+
+/* Clean printer-friendly output */
+@media print {
+  .no-print,
+  .app-bottom-nav,
+  .app-desktop-rail,
+  .app-topbar__back,
+  .app-theme-toggle {
+    display: none !important;
+  }
+
+  .app-main-with-rail {
+    padding-left: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .app-card {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+}

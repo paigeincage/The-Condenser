@@ -1,11 +1,15 @@
-// THE CONDENSER - deterministic document extraction
-// POST /api/extract/:fileId
-// All file processing in this route is local. It does not call an AI provider.
+// THE CONDENSER - deterministic document extraction (+ .zip + optional AI fallback)
+// POST /api/extract/:fileId[?mode=ai]
+// Default path is 100% local (zero AI credits). Passing ?mode=ai invokes the
+// chunked Claude fallback when the user explicitly requests AI analysis on an
+// unrecognized document layout.
 
 import { Router } from 'express';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { prisma } from '../lib/prisma.js';
+import { getUserOrgContext, tenantScopeWhere } from '../lib/org-access.js';
 import { extractPdfText } from '../services/pdf-text.js';
 import { classifyTextItems } from '../services/text-classify.js';
 import { readSpreadsheetTables } from '../services/spreadsheet.js';
@@ -17,6 +21,7 @@ import {
 } from '../services/local-document-extract.js';
 import { LocalOcrError, ocrImageBuffer, ocrPdfBuffer } from '../services/local-ocr.js';
 import { ExtractionInputError, mapExtractionError } from '../services/extraction-errors.js';
+import { extractFromImage, extractFromPdf, extractFromText } from '../services/vision-extract.js';
 
 export const extractRouter = Router();
 
@@ -25,7 +30,6 @@ interface FeedbackExample {
   correctedTrade: string;
 }
 
-/** Load recent corrections for exact, local classification overrides. */
 async function getFeedbackExamples(userId: string): Promise<FeedbackExample[]> {
   const feedback = await prisma.classificationFeedback.findMany({
     where: { userId },
@@ -42,9 +46,11 @@ const PRIORITY_ORDER = { normal: 0, elevated: 1, hot: 2 } as const;
 type ItemPriority = keyof typeof PRIORITY_ORDER;
 
 function strongestPriority(...values: ItemPriority[]): ItemPriority {
-  return values.reduce((strongest, value) =>
-    PRIORITY_ORDER[value] > PRIORITY_ORDER[strongest] ? value : strongest,
-  'normal');
+  return values.reduce(
+    (strongest, value) =>
+      PRIORITY_ORDER[value] > PRIORITY_ORDER[strongest] ? value : strongest,
+    'normal',
+  );
 }
 
 function severityPriority(candidate: LocalTextCandidate): ItemPriority {
@@ -62,22 +68,21 @@ async function classifyCandidates(
     feedback,
   );
 
-  // Section/location text can disambiguate short headings (for example,
-  // "Missing flashing" under "Roof Structure"). Exact user feedback is
-  // applied to the original text first and is never fuzzily propagated.
   const contextual = await classifyTextItems(
-    candidates.map((candidate) => [
-      candidate.classificationText ?? candidate.text,
-      candidate.location,
-    ].filter(Boolean).join(' — ')),
+    candidates.map((candidate) =>
+      [candidate.classificationText ?? candidate.text, candidate.location]
+        .filter(Boolean)
+        .join(' — '),
+    ),
   );
 
   return candidates.map((candidate, index) => {
     const directResult = direct[index]!;
     const contextualResult = contextual[index]!;
-    const fallbackTrade = directResult.trade === 'Uncategorized'
-      ? contextualResult.trade
-      : directResult.trade;
+    const fallbackTrade =
+      directResult.trade === 'Uncategorized'
+        ? contextualResult.trade
+        : directResult.trade;
 
     return {
       text: candidate.text,
@@ -95,7 +100,7 @@ async function classifyCandidates(
 
 function noItemsError(kind = 'file'): ExtractionInputError {
   return new ExtractionInputError(
-    `No reliable punch items were found in this ${kind}. Try a supported inspection report, a spreadsheet with an Item or Issue column, or a numbered/bulleted punch list.`,
+    `No reliable punch items were found in this ${kind} with local rules. Try a supported inspection report, a spreadsheet with an Item/Issue column, or run AI Extraction fallback.`,
     'NO_ITEMS_FOUND',
   );
 }
@@ -114,12 +119,6 @@ function wrapOcrError(error: unknown): never {
   throw error;
 }
 
-/**
- * Strict confirmation reports validate their declared total and contiguous
- * issue numbers, so sparse pages cannot hide additional issues once that
- * profile succeeds. Other PDF profiles may be only partly native-text and
- * must merge OCR text before their result is considered complete.
- */
 export function shouldOcrSparsePdfPages(
   nativeResult: LocalExtractionResult,
   sparsePageCount: number,
@@ -127,12 +126,72 @@ export function shouldOcrSparsePdfPages(
   return sparsePageCount > 0 && nativeResult.strategy !== 'structured-confirmation';
 }
 
+async function extractZipArchive(
+  zipPath: string,
+): Promise<{ candidates: LocalTextCandidate[]; ocrUsed: boolean }> {
+  const JSZip = (await import('jszip')).default;
+  const zipData = fs.readFileSync(zipPath);
+  const archive = await JSZip.loadAsync(zipData);
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'condenser-zip-'));
+  const allCandidates: LocalTextCandidate[] = [];
+  let ocrUsed = false;
+
+  try {
+    const entries = Object.values(archive.files).filter(
+      (entry) =>
+        !entry.dir &&
+        !entry.name.startsWith('__MACOSX/') &&
+        !path.basename(entry.name).startsWith('._'),
+    );
+
+    for (const entry of entries.slice(0, 25)) {
+      const ext = path.extname(entry.name).toLowerCase();
+      if (!['.pdf', '.docx', '.xlsx', '.xlsm', '.csv', '.txt', '.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
+        continue;
+      }
+
+      const buf = await entry.async('nodebuffer');
+      const innerPath = path.join(tempDir, `${Math.random().toString(36).slice(2)}${ext}`);
+      fs.writeFileSync(innerPath, buf);
+
+      try {
+        if (ext === '.pdf') {
+          const pdf = await extractPdfText(innerPath);
+          const local = extractLocalTextCandidates(pdf.text, { allowGeneric: false });
+          allCandidates.push(...local.items);
+        } else if (ext === '.docx') {
+          const mammoth = await import('mammoth');
+          const res = await mammoth.default.extractRawText({ path: innerPath });
+          allCandidates.push(...extractLocalTextCandidates(res.value).items);
+        } else if (['.xlsx', '.xlsm', '.csv'].includes(ext)) {
+          const res = await extractSpreadsheetCandidates(innerPath);
+          allCandidates.push(...res.items);
+        } else if (ext === '.txt') {
+          const txt = buf.toString('utf-8');
+          allCandidates.push(...extractLocalTextCandidates(txt).items);
+        } else if (['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
+          const recognized = await ocrImageBuffer(buf);
+          allCandidates.push(...extractLocalTextCandidates(recognized.text).items);
+          ocrUsed = true;
+        }
+      } catch {
+        // Skip unreadable inner files so valid files in the archive still extract
+      }
+    }
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+
+  return { candidates: allCandidates, ocrUsed };
+}
+
 extractRouter.post('/:fileId', async (req, res) => {
   const { fileId } = req.params;
-  const userId = req.user!.userId;
+  const ctx = await getUserOrgContext(req.user!.userId);
+  const useAiFallback = req.query.mode === 'ai' || req.body?.mode === 'ai';
 
   const file = await prisma.sourceFile.findFirst({
-    where: { id: fileId, project: { userId } },
+    where: { id: fileId, project: tenantScopeWhere(ctx) },
   });
   if (!file) {
     res.status(404).json({ error: 'File not found' });
@@ -150,9 +209,65 @@ extractRouter.post('/:fileId', async (req, res) => {
   });
 
   try {
-    const feedback = await getFeedbackExamples(userId);
+    const feedback = await getFeedbackExamples(ctx.userId);
     const mime = file.mimeType.toLowerCase();
     const extension = path.extname(file.originalName).toLowerCase();
+
+    // Optional user-triggered AI fallback (chunked Claude extraction)
+    if (useAiFallback) {
+      if (!process.env.ANTHROPIC_API_KEY) {
+        throw new ExtractionInputError(
+          'AI extraction fallback is not configured on this server (missing ANTHROPIC_API_KEY).',
+          'AI_NOT_CONFIGURED',
+          503,
+        );
+      }
+
+      let aiItems;
+      if (mime === 'application/pdf' || extension === '.pdf') {
+        const pdfContent = await extractPdfText(file.storagePath).catch(() => null);
+        if (pdfContent?.text && pdfContent.text.trim().length > 200) {
+          aiItems = await extractFromText(pdfContent.text, feedback);
+        } else {
+          const base64Pdf = fs.readFileSync(file.storagePath).toString('base64');
+          aiItems = await extractFromPdf(base64Pdf, feedback);
+        }
+      } else if (mime.startsWith('image/') || ['.png', '.jpg', '.jpeg', '.webp'].includes(extension)) {
+        const imgType: 'image/png' | 'image/jpeg' | 'image/webp' =
+          extension === '.png' ? 'image/png' : extension === '.webp' ? 'image/webp' : 'image/jpeg';
+        aiItems = await extractFromImage(
+          fs.readFileSync(file.storagePath).toString('base64'),
+          imgType,
+          feedback,
+        );
+      } else if (extension === '.docx') {
+        const mammoth = await import('mammoth');
+        const result = await mammoth.default.extractRawText({ path: file.storagePath });
+        aiItems = await extractFromText(result.value, feedback);
+      } else {
+        const text = fs.readFileSync(file.storagePath, 'utf-8');
+        aiItems = await extractFromText(text, feedback);
+      }
+
+      if (!aiItems || aiItems.length === 0) throw noItemsError();
+
+      await prisma.sourceFile.update({
+        where: { id: fileId },
+        data: { extractionStatus: 'done', extractedItemCount: aiItems.length },
+      });
+
+      res.json({
+        fileId,
+        fileName: file.originalName,
+        itemCount: aiItems.length,
+        items: aiItems,
+        engine: 'claude-chunked-fallback',
+        strategy: 'ai-fallback',
+        ocrUsed: false,
+      });
+      return;
+    }
+
     let candidates: LocalTextCandidate[] = [];
     let strategy = 'none';
     let ocrUsed = false;
@@ -162,7 +277,9 @@ extractRouter.post('/:fileId', async (req, res) => {
       try {
         pdfContent = await extractPdfText(file.storagePath);
       } catch (error) {
-        if (/password|encrypted/i.test(error instanceof Error ? error.message : String(error))) throw error;
+        if (/password|encrypted/i.test(error instanceof Error ? error.message : String(error))) {
+          throw error;
+        }
         throw new ExtractionInputError(
           'This PDF could not be read. Export a fresh copy and upload it again.',
           'INVALID_DOCUMENT',
@@ -174,9 +291,6 @@ extractRouter.post('/:fileId', async (req, res) => {
         data: { pageCount: pdfContent.pageCount },
       });
 
-      // Arbitrary PDFs use only validated report profiles. This prevents a
-      // partial handful of action-like sentences from masquerading as a full
-      // extraction result.
       let localResult = extractLocalTextCandidates(pdfContent.text, { allowGeneric: false });
 
       if (shouldOcrSparsePdfPages(localResult, pdfContent.sparsePageNumbers.length)) {
@@ -192,9 +306,6 @@ extractRouter.post('/:fileId', async (req, res) => {
             allowGeneric: fullyScanned,
           });
 
-          // OCR noise must never make an already recognized native result
-          // silently smaller. Failing here is safer than presenting an
-          // incomplete punch list as a successful extraction.
           if (combinedResult.items.length < localResult.items.length) {
             throw new ExtractionInputError(
               'Some scanned PDF pages could not be merged reliably with the readable pages. Split the scanned pages into a smaller PDF and try again.',
@@ -211,7 +322,11 @@ extractRouter.post('/:fileId', async (req, res) => {
 
       candidates = localResult.items;
       strategy = localResult.strategy;
-
+    } else if (mime === 'application/zip' || extension === '.zip') {
+      const zipResult = await extractZipArchive(file.storagePath);
+      candidates = zipResult.candidates;
+      ocrUsed = zipResult.ocrUsed;
+      strategy = candidates.length > 0 ? 'zip-archive' : 'none';
     } else if (mime.startsWith('image/') || ['.png', '.jpg', '.jpeg', '.webp'].includes(extension)) {
       try {
         const recognized = await ocrImageBuffer(fs.readFileSync(file.storagePath));
@@ -229,48 +344,37 @@ extractRouter.post('/:fileId', async (req, res) => {
           'IMAGE_NO_TEXT',
         );
       }
-
-    } else if (
-      mime === 'application/msword'
-      || extension === '.doc'
-    ) {
+    } else if (mime === 'application/msword' || extension === '.doc') {
       throw new ExtractionInputError(
         'Legacy .doc files are not supported by the local processor. Save this file as .docx and upload it again.',
         'LEGACY_DOC_UNSUPPORTED',
         415,
       );
-
     } else if (
-      mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-      || extension === '.docx'
+      mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+      extension === '.docx'
     ) {
       const mammoth = await import('mammoth');
       const result = await mammoth.default.extractRawText({ path: file.storagePath });
       const localResult = extractLocalTextCandidates(result.value);
       candidates = localResult.items;
       strategy = localResult.strategy;
-
     } else if (
-      mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-      || ['.xlsx', '.xlsm'].includes(extension)
+      mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+      ['.xlsx', '.xlsm'].includes(extension)
     ) {
       const localResult = await extractSpreadsheetCandidates(file.storagePath);
       candidates = localResult.items;
       strategy = localResult.strategy;
-
     } else if (mime === 'text/csv' || extension === '.csv') {
-      // ExcelJS handles quoted and multiline CSV cells; splitting on newlines
-      // would corrupt valid CSV records.
       const localResult = await extractSpreadsheetCandidates(file.storagePath);
       candidates = localResult.items;
       strategy = localResult.strategy;
-
     } else if (mime === 'text/plain' || extension === '.txt') {
       const text = fs.readFileSync(file.storagePath, 'utf-8');
       const localResult = extractLocalTextCandidates(text);
       candidates = localResult.items;
       strategy = localResult.strategy;
-
     } else {
       throw new ExtractionInputError(
         `Unsupported file type: ${mime || extension}`,

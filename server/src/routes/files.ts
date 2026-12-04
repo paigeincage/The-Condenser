@@ -1,27 +1,42 @@
 import { Router } from 'express';
+import fs from 'node:fs';
 import { prisma } from '../lib/prisma.js';
+import { getUserOrgContext, tenantScopeWhere } from '../lib/org-access.js';
 import { uploadSourceFiles } from '../middleware/upload.js';
+import { removeUploadedFile } from '../middleware/walk-photo-upload.js';
 
 export const filesRouter = Router();
 
-// Upload one or more files to a project (must be owned by the authenticated user)
-// Note: projectFolder must come BEFORE files in the FormData so multer can use it for destination
-filesRouter.post('/upload', uploadSourceFiles, async (req, res) => {
-  const { projectId } = req.body;
-  const userId = req.user!.userId;
+function cleanupMulterFiles(files: Express.Multer.File[] | undefined): void {
+  if (!files?.length) return;
+  for (const file of files) {
+    if (file.path && fs.existsSync(file.path)) {
+      fs.unlink(file.path, () => {});
+    }
+  }
+}
 
-  if (!projectId) {
+// Upload one or more files to a site (verifies tenant ownership; cleans up disk on rejection)
+filesRouter.post('/upload', uploadSourceFiles, async (req, res) => {
+  const { projectId } = req.body ?? {};
+  const files = req.files as Express.Multer.File[] | undefined;
+  const ctx = await getUserOrgContext(req.user!.userId);
+
+  if (!projectId || typeof projectId !== 'string') {
+    cleanupMulterFiles(files);
     res.status(400).json({ error: 'projectId is required' });
     return;
   }
 
-  const project = await prisma.project.findFirst({ where: { id: projectId, userId } });
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, ...tenantScopeWhere(ctx) },
+  });
   if (!project) {
-    res.status(404).json({ error: 'Project not found' });
+    cleanupMulterFiles(files);
+    res.status(404).json({ error: 'Site not found' });
     return;
   }
 
-  const files = req.files as Express.Multer.File[];
   if (!files || files.length === 0) {
     res.status(400).json({ error: 'No files uploaded' });
     return;
@@ -37,31 +52,56 @@ filesRouter.post('/upload', uploadSourceFiles, async (req, res) => {
           storagePath: f.path,
           sizeBytes: f.size,
         },
-      })
-    )
+      }),
+    ),
   );
 
   res.json({ files: records });
 });
 
-// Download / serve a file (only if it belongs to one of the user's projects)
+// Download / serve a file (only if it belongs to one of the tenant's sites)
 filesRouter.get('/:fileId/download', async (req, res) => {
-  const userId = req.user!.userId;
+  const ctx = await getUserOrgContext(req.user!.userId);
   const file = await prisma.sourceFile.findFirst({
-    where: { id: req.params.fileId, project: { userId } },
+    where: { id: req.params.fileId, project: tenantScopeWhere(ctx) },
   });
-  if (!file) { res.status(404).json({ error: 'File not found' }); return; }
-  const fs = await import('fs');
-  if (!fs.existsSync(file.storagePath)) { res.status(404).json({ error: 'File missing from disk' }); return; }
+  if (!file) {
+    res.status(404).json({ error: 'File not found' });
+    return;
+  }
+  if (!fs.existsSync(file.storagePath)) {
+    res.status(404).json({ error: 'File missing from disk' });
+    return;
+  }
   res.setHeader('Cache-Control', 'private, no-store');
   res.download(file.storagePath, file.originalName);
 });
 
-// List files for a project (only if the project belongs to the user)
+// Delete a file (only if it belongs to one of the tenant's sites)
+filesRouter.delete('/:fileId', async (req, res) => {
+  const ctx = await getUserOrgContext(req.user!.userId);
+  const file = await prisma.sourceFile.findFirst({
+    where: { id: req.params.fileId, project: tenantScopeWhere(ctx) },
+  });
+  if (!file) {
+    res.status(404).json({ error: 'File not found' });
+    return;
+  }
+  await prisma.sourceFile.delete({ where: { id: file.id } });
+  await removeUploadedFile(file.storagePath).catch(() => {});
+  res.json({ ok: true });
+});
+
+// List files for a site (only if the site belongs to the tenant)
 filesRouter.get('/project/:projectId', async (req, res) => {
-  const userId = req.user!.userId;
-  const project = await prisma.project.findFirst({ where: { id: req.params.projectId, userId } });
-  if (!project) { res.status(404).json({ error: 'Project not found' }); return; }
+  const ctx = await getUserOrgContext(req.user!.userId);
+  const project = await prisma.project.findFirst({
+    where: { id: req.params.projectId, ...tenantScopeWhere(ctx) },
+  });
+  if (!project) {
+    res.status(404).json({ error: 'Site not found' });
+    return;
+  }
   const files = await prisma.sourceFile.findMany({
     where: { projectId: req.params.projectId },
     orderBy: { createdAt: 'desc' },
