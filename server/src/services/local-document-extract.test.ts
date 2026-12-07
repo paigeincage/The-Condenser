@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cleanPunchSentence,
   extractLocalTableCandidates,
   extractLocalTextCandidates,
+  sanitizeLocation,
 } from './local-document-extract';
 
 describe('local deterministic document extraction', () => {
@@ -309,6 +311,89 @@ This report is for the benefit of the client and does not warrant future perform
     expect(result.items.map((item) => [item.location, item.text])).toEqual([
       ['Kitchen', 'Under-sink drain line is leaking at the slip joint'],
       ['Exterior', 'Missing caulk along rear window trim'],
+    ]);
+  });
+
+  it('rejects non-location headings and cleans extracted sentences professionally', () => {
+    expect(sanitizeLocation('Report Overview')).toBeNull();
+    expect(sanitizeLocation('Other')).toBeNull();
+    expect(sanitizeLocation('Important Information')).toBeNull();
+    expect(sanitizeLocation('Comment Key')).toBeNull();
+    expect(sanitizeLocation('1955 Settlers Glen')).toBeNull();
+    expect(sanitizeLocation('https://spectora.com/report')).toBeNull();
+    expect(sanitizeLocation('Kitchen')).toBe('Kitchen');
+    expect(sanitizeLocation('STRUCTURAL SYSTEMS')).toBe('Structural Systems');
+    expect(sanitizeLocation('A. Walls (Interior and Exterior)', { explicit: true })).toBe(
+      'Walls (Interior and Exterior)',
+    );
+
+    expect(
+      cleanPunchSentence(
+        'missing caulk around kitchen backsplash https://example.com/photo1. Contact a qualified professional.',
+      ),
+    ).toBe('Missing caulk around kitchen backsplash.');
+  });
+
+  it('extracts Spectora split-line 1.1.1 findings with Recommendation blocks and tracks page numbers', () => {
+    const text = `
+Spectora Report
+-- 2 of 10 --
+1. Roof
+1.1.1
+Damaged shingles near rear valley
+Location: Rear Roof
+Several shingles are torn along the flashing.
+Recommendation: Repair or replace damaged shingles.
+-- 5 of 10 --
+2. Plumbing
+2.1.1
+Under-sink drain leak
+Location: Primary Bathroom
+Active moisture noted at the P-trap connection.
+Recommendation: Tighten or replace the slip-joint washer.
+`;
+
+    const result = extractLocalTextCandidates(text, { allowGeneric: false });
+    expect(result.strategy).toBe('numbered-deficiencies');
+    expect(result.items).toHaveLength(2);
+    expect(result.items[0]).toMatchObject({
+      text: 'Damaged shingles near rear valley',
+      location: 'Rear Roof',
+      pageNumber: 2,
+    });
+    expect(result.items[1]).toMatchObject({
+      text: 'Under-sink drain leak',
+      location: 'Primary Bathroom',
+      pageNumber: 5,
+    });
+  });
+
+  it('extracts findings from 3rd-party Recommendation blocks when no numbering is present', () => {
+    const text = `
+Home Inspection Report
+-- 3 of 8 --
+Kitchen
+Cabinet door under sink is loose and misaligned.
+Recommendation: Adjust cabinet hinges so door closes flush.
+-- 4 of 8 --
+Exterior
+Mortar joints along the rear brick veneer are cracked.
+Recommendation: Tuckpoint and seal cracked mortar joints.
+`;
+
+    const result = extractLocalTextCandidates(text, { allowGeneric: false });
+    expect(result.strategy).toBe('recommendation-blocks');
+    expect(result.items).toEqual([
+      expect.objectContaining({
+        text: 'Cabinet door under sink is loose and misaligned.',
+        location: 'Kitchen',
+        pageNumber: 3,
+      }),
+      expect.objectContaining({
+        text: 'Mortar joints along the rear brick veneer are cracked.',
+        location: 'Exterior',
+        pageNumber: 4,
+      }),
     ]);
   });
 

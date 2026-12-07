@@ -215,4 +215,5 @@ export interface ExtractedItem {
   priority: 'normal' | 'elevated' | 'hot';
   location: string | null;
   repaired: boolean;
+  extractedPhotos?: Array<{ name: string; url: string }>;
 }

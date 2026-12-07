@@ -19,7 +19,7 @@ import { useProfile } from '../hooks/useProfile';
 import { sendTradeFeedback } from '../api/items';
 import { deleteFile, downloadSourceFile } from '../api/files';
 import { printPunchReport } from '../services/communication';
-import { generatePunchListPdf } from '../services/pdfExport';
+import { generatePunchListPdf, loadItemPhotoDataUrls } from '../services/pdfExport';
 import { findDuplicateGroups, isOpenItem, isOverdueItem, isStaleItem } from '../utils/duplicates';
 import { useUI } from '../stores/ui';
 import { BUILD_STAGES } from '../types';
@@ -313,24 +313,30 @@ export function Project() {
     }
   };
 
-  const handleExportSitePdf = () => {
+  const handleExportSitePdf = async () => {
+    const exportItems = visible.length ? visible : allItems;
+    const photoDataUrls = await loadItemPhotoDataUrls(exportItems);
     generatePunchListPdf({
       siteAddress: project.address,
       subtitle: [project.community, project.stage].filter(Boolean).join(' · '),
       companyName: profile.companyName || 'The Condenser · BuildCore',
       preparedBy: [profile.firstName, profile.lastName].filter(Boolean).join(' '),
-      items: visible.length ? visible : allItems,
+      items: exportItems,
+      photoDataUrls,
     });
     addToast('PDF report downloaded', 'success');
   };
 
-  const handlePrintSite = () => {
+  const handlePrintSite = async () => {
+    const exportItems = visible.length ? visible : allItems;
+    const photoDataUrls = await loadItemPhotoDataUrls(exportItems);
     const ok = printPunchReport({
       siteAddress: project.address,
       subtitle: [project.community, project.stage].filter(Boolean).join(' · '),
       companyName: profile.companyName || 'The Condenser · BuildCore',
       preparedBy: [profile.firstName, profile.lastName].filter(Boolean).join(' '),
-      items: visible.length ? visible : allItems,
+      items: exportItems,
+      photoDataUrls,
     });
     if (!ok) addToast('Allow popups to open print view', 'error');
   };

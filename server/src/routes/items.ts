@@ -1,7 +1,12 @@
 import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { prisma } from '../lib/prisma.js';
 import { getUserOrgContext, tenantScopeWhere } from '../lib/org-access.js';
+import { UPLOADS_DIR } from '../middleware/upload.js';
 import { removeUploadedFile } from '../middleware/walk-photo-upload.js';
+import { resolveExtractedPhotoPath } from '../services/pdf-images.js';
 import { classifyTextItems } from '../services/text-classify.js';
 import {
   completionPatchForStatusTransition,
@@ -252,6 +257,7 @@ itemsRouter.post('/bulk', async (req, res) => {
       assignee?: string;
       dueDate?: string | null;
       notes?: string;
+      extractedPhotoNames?: string[];
     }[];
   };
 
@@ -301,25 +307,108 @@ itemsRouter.post('/bulk', async (req, res) => {
     });
   }
 
-  const created = await prisma.punchItem.createMany({
-    data: items.map((item, idx) => {
+  const hasExtractedPhotos = items.some(
+    (item) => Boolean(item.sourceFileId && item.extractedPhotoNames?.length),
+  );
+
+  let createdCount = 0;
+
+  if (!hasExtractedPhotos) {
+    const created = await prisma.punchItem.createMany({
+      data: items.map((item, idx) => {
+        const inferred = autoClassified.get(idx);
+        return {
+          projectId: item.projectId,
+          text: item.text.trim(),
+          trade: item.trade && item.trade !== 'Uncategorized'
+            ? item.trade
+            : inferred?.trade || 'Uncategorized',
+          priority: item.priority || inferred?.priority || 'normal',
+          source: item.source || 'Manual',
+          sourceFileId: item.sourceFileId || null,
+          location: item.location || '',
+          assignee: item.assignee || '',
+          dueDate: item.dueDate || null,
+          notes: item.notes || '',
+        };
+      }),
+    });
+    createdCount = created.count;
+  } else {
+    // Verify tenant ownership of any referenced sourceFileIds before attaching photos
+    const referencedFileIds = [
+      ...new Set(items.filter((i) => i.sourceFileId).map((i) => i.sourceFileId!)),
+    ];
+    const ownedFiles = referencedFileIds.length
+      ? await prisma.sourceFile.findMany({
+          where: { id: { in: referencedFileIds }, project: tenantScopeWhere(ctx) },
+          select: { id: true },
+        })
+      : [];
+    const ownedFileIdSet = new Set(ownedFiles.map((f) => f.id));
+    const reportPhotoRoot = path.resolve(UPLOADS_DIR, 'item-photos');
+    fs.mkdirSync(reportPhotoRoot, { recursive: true });
+
+    for (let idx = 0; idx < items.length; idx++) {
+      const item = items[idx]!;
       const inferred = autoClassified.get(idx);
-      return {
-        projectId: item.projectId,
-        text: item.text.trim(),
-        trade: item.trade && item.trade !== 'Uncategorized'
-          ? item.trade
-          : inferred?.trade || 'Uncategorized',
-        priority: item.priority || inferred?.priority || 'normal',
-        source: item.source || 'Manual',
-        sourceFileId: item.sourceFileId || null,
-        location: item.location || '',
-        assignee: item.assignee || '',
-        dueDate: item.dueDate || null,
-        notes: item.notes || '',
-      };
-    }),
-  });
+      const createdItem = await prisma.punchItem.create({
+        data: {
+          projectId: item.projectId,
+          text: item.text.trim(),
+          trade: item.trade && item.trade !== 'Uncategorized'
+            ? item.trade
+            : inferred?.trade || 'Uncategorized',
+          priority: item.priority || inferred?.priority || 'normal',
+          source: item.source || 'Manual',
+          sourceFileId: item.sourceFileId || null,
+          location: item.location || '',
+          assignee: item.assignee || '',
+          dueDate: item.dueDate || null,
+          notes: item.notes || '',
+        },
+      });
+      createdCount += 1;
+
+      if (
+        item.sourceFileId
+        && ownedFileIdSet.has(item.sourceFileId)
+        && Array.isArray(item.extractedPhotoNames)
+        && item.extractedPhotoNames.length > 0
+      ) {
+        const photoRecords: Array<{
+          punchItemId: string;
+          originalName: string;
+          mimeType: string;
+          storagePath: string;
+          sizeBytes: number;
+          captureSource: string;
+        }> = [];
+
+        for (const photoName of item.extractedPhotoNames.slice(0, 4)) {
+          const srcPath = resolveExtractedPhotoPath(item.sourceFileId, photoName);
+          if (!srcPath || !fs.existsSync(srcPath)) continue;
+          const ext = path.extname(photoName).toLowerCase() || '.png';
+          const destName = `${createdItem.id}_${randomUUID().slice(0, 8)}${ext}`;
+          const destPath = path.join(reportPhotoRoot, destName);
+          fs.copyFileSync(srcPath, destPath);
+          const stat = fs.statSync(destPath);
+          photoRecords.push({
+            punchItemId: createdItem.id,
+            originalName: photoName,
+            mimeType: ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png',
+            storagePath: destPath,
+            sizeBytes: stat.size,
+            captureSource: 'report',
+          });
+        }
+
+        if (photoRecords.length > 0) {
+          await prisma.itemPhoto.createMany({ data: photoRecords });
+        }
+      }
+    }
+  }
 
   // Set sourceFile extractedItemCount accurately without double-counting
   const fileIds = [...new Set(items.filter((i) => i.sourceFileId).map((i) => i.sourceFileId!))];
@@ -333,7 +422,7 @@ itemsRouter.post('/bulk', async (req, res) => {
     });
   }
 
-  res.json({ count: created.count });
+  res.json({ count: createdCount });
 });
 
 // POST /api/items/merge — consolidate duplicate punch items into a single primary item

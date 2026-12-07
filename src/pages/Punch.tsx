@@ -19,7 +19,7 @@ import { TopBar } from '../components/layout/TopBar';
 import { SendModal } from '../components/send/SendModal';
 import { useProfile } from '../hooks/useProfile';
 import { printPunchReport } from '../services/communication';
-import { generatePunchListPdf } from '../services/pdfExport';
+import { generatePunchListPdf, loadItemPhotoDataUrls } from '../services/pdfExport';
 import { useUI } from '../stores/ui';
 import type { Project, PunchItem } from '../types';
 import {
@@ -161,30 +161,34 @@ export function Punch() {
     }
   };
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
     const siteName = siteFilter
       ? projects.find((p) => p.id === siteFilter)?.address || 'Selected Site'
       : 'All Active Sites';
+    const photoDataUrls = await loadItemPhotoDataUrls(filtered);
     generatePunchListPdf({
       siteAddress: siteName,
       subtitle: `${filtered.length} punch item${filtered.length === 1 ? '' : 's'}`,
       companyName: profile.companyName || 'The Condenser · BuildCore',
       preparedBy: [profile.firstName, profile.lastName].filter(Boolean).join(' '),
       items: filtered,
+      photoDataUrls,
     });
     addToast('PDF report downloaded', 'success');
   };
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
     const siteName = siteFilter
       ? projects.find((p) => p.id === siteFilter)?.address || 'Selected Site'
       : 'All Active Sites';
+    const photoDataUrls = await loadItemPhotoDataUrls(filtered);
     printPunchReport({
       siteAddress: siteName,
       subtitle: `${filtered.length} punch item${filtered.length === 1 ? '' : 's'}`,
       companyName: profile.companyName || 'The Condenser · BuildCore',
       preparedBy: [profile.firstName, profile.lastName].filter(Boolean).join(' '),
       items: filtered,
+      photoDataUrls,
     });
   };
 

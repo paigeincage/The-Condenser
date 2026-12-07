@@ -146,6 +146,7 @@ export function NewProject() {
           source: item.fileName,
           sourceFileId: item.fileId,
           location: item.location || '',
+          extractedPhotoNames: item.extractedPhotos?.map((p) => p.name) ?? [],
         })),
       );
       addToast(`Added ${selected.length} items`, 'success');

@@ -9,6 +9,7 @@ export type LocalExtractionStrategy =
   | 'trec-summary'
   | 'numbered-deficiencies'
   | 'inspection-checklist'
+  | 'recommendation-blocks'
   | 'report-summary'
   | 'explicit-list'
   | 'actionable-text'
@@ -21,6 +22,7 @@ export interface LocalTextCandidate {
   severity?: StructuredIssueSeverity | 'critical';
   explicitTrade?: Trade;
   classificationText?: string;
+  pageNumber?: number;
   strategy: LocalExtractionStrategy;
 }
 
@@ -38,6 +40,13 @@ export interface LocalTextExtractionOptions {
   allowGeneric?: boolean;
 }
 
+interface PageLine {
+  text: string;
+  pageNumber: number;
+}
+
+const PAGE_MARKER = /^--\s*(\d+)\s+of\s+\d+\s*--$/i;
+
 const PAGE_CHROME = [
   /^--\s*\d+\s+of\s+\d+\s*--$/i,
   /^page\s+\d+(?:\s+of\s+\d+)?$/i,
@@ -52,6 +61,9 @@ const PAGE_CHROME = [
   /^\.{5,}$/,
   /^video$/i,
   /^\(click here to view on web\)$/i,
+  /^click\s+here\b/i,
+  /^photo\s*\d*\s*$/i,
+  /^figure\s*\d*\s*$/i,
 ];
 
 const BOILERPLATE = [
@@ -74,6 +86,19 @@ const BOILERPLATE = [
   /\bwithin this report deficiencies will be placed\b/i,
   /\bany items not specifically listed in this report were not inspected\b/i,
   /\bthis inspection covers\b/i,
+  /\bwatch a brief video\b/i,
+  /\bcall our office\b/i,
+  /\ball rights reserved\b/i,
+  /\bcontractual agreements?\b/i,
+  /\bprior to the end of your option period\b/i,
+  /\bthe decision to correct a hazard\b/i,
+  /\binspector(?:'s)? (?:is|are) not (?:required|responsible|licensed)\b/i,
+  /\bvisual survey of a structure\b/i,
+  /\bplease read all of this information\b/i,
+  /\brepresentative of certain deficiencies\b/i,
+  /\bdiy activities as part of the obligation\b/i,
+  /\bwalk through the property the day before closing\b/i,
+  /\btexas real estate commission\b/i,
 ];
 
 const POSITIVE_RESULT = [
@@ -94,15 +119,17 @@ const ACTIONABLE = /\b(?:adjust|attention|bowed|broken|caulk|chip(?:ped)?|clean|
 const LIST_MARKER = /^(?:[-*•▪‣–—]\s+|\[\s*[xX ]?\s*\]\s+|\d{1,4}[.)]\s+)(.+)$/;
 const TREC_NUMBERED_ITEM = /^(\d{1,3}):\s+(.+)$/;
 const HIERARCHICAL_FINDING_ITEM = /^(\d{1,2}\.\d{1,2}(?:\.\d{1,2})?)\s*[:–—-]?\s+([A-Za-z].{2,180})$/;
+const STANDALONE_HIERARCHICAL_NUM = /^(\d{1,2}\.\d{1,2}(?:\.\d{1,2})?)\.?$/;
 const LABELED_FINDING_ITEM = /^(?:item|defect|issue|finding)\s*#?\s*(\d{1,3})\s*[:.–—-]\s+(.+)$/i;
 const TREC_COMPONENT_HEADING = /^([A-Z])\.\s+(.{2,120})$/;
 const TREC_SYSTEM_HEADING = /^[IVX]+\.\s+[A-Z][A-Z\s,&/()'-]+$/;
 const NUMBERED_SECTION_HEADING = /^(\d{1,2})\.\s+([A-Z][A-Za-z0-9\s,&/()-]{1,55})$/;
 const SUB_ITEM = /^\((\d{1,3})\)\s*(.*)$/;
-const SUMMARY_SECTION_HEADING = /^(?:general|report|inspection|deficiency|executive|repair|action|punch\s*list)?\s*summary(?:\s+of\s+(?:findings|deficiencies|defects|repairs|items))?$|^(?:action\s+items|deficiency\s+list|items?\s+(?:requiring|needing)\s+attention|punch\s*list(?:\s+summary)?|repair\s+(?:list|summary|items))$/i;
+const SUMMARY_SECTION_HEADING = /^(?:general|report|inspection|inspection\s+report|deficiency|defect|executive|repair|action|punch\s*list)?\s*summary(?:\s+of\s+(?:findings|deficiencies|defects|repairs|items))?$|^(?:action\s+items|deficiency\s+list|defect\s+summary|items?\s+(?:requiring|needing)\s+attention|punch\s*list(?:\s+summary)?|repair\s+(?:list|summary|items|request\s+list)|summary\s+items)$/i;
 const SUMMARY_END_HEADING = /^(?:full\s+report|table\s+of\s+contents|glossary|standards?\s+of\s+practice|inspection\s+agreement|limitations?\s+and\s+exclusions?|report\s+overview)$/i;
 const CHECKLIST_TABLE_HEADER = /^(?:title|item|component|area|element|feature)\s+(?:conditions?|status|rating|result)\s+(?:comments?|notes?|remarks?)$/i;
 const INSPECTION_SIGNATURE = /\b(?:trec|rei\s*7-\d|spectora|homegauge|home inspector pro|palm-?tech|internachi|property inspection report|home inspection|comment key)\b/i;
+const RECOMMENDATION_LINE = /^(?:recommendations?|recommended\s+action|action\s+required|repair\s+recommendation)\s*:\s*(.*)$/i;
 const FINDING_BODY_STOP = /^(?:recommendation|comments?|notes?|photos?\s*[-:]|no\s+(?:deficiencies|defects)\s+observed|overall\s+condition|viewed\s+from|type\s+of\s+|location\s+of\s+|approximate\s+average|energy\s+sources?|capacity|numbers?\s+of\s+|life\s+expectancy|safety\s+features?|bathtub\/sink\s+drain\s+load\s+test|laundry\s+drain\s+tested|shower\s+pans?\s+not\s+loaded|sewer\s+camera|rain\s+sensor|drip\s+lines|tpr\s+test|gas\s+shut\s*off|dryer\s+vents?|anti\s+tip\s+device)\b/i;
 
 const DESCRIPTION_HEADERS = new Set([
@@ -114,14 +141,18 @@ const STATUS_HEADERS = new Set(['status', 'state', 'complete', 'completed', 'rep
 const SEVERITY_HEADERS = new Set(['severity', 'priority', 'level']);
 const TRADE_HEADERS = new Set(['trade', 'category', 'contractor', 'responsible trade']);
 
+const NON_LOCATION_HEADING = /^(?:other|general|summary|report\s+summary|general\s+summary|inspection\s+summary|deficiency\s+summary|defect\s+summary|executive\s+summary|comment\s+key|important\s+(?:information|notice|scope|notes?)|scope\s+and\s+limitations?|limitations?|disclaimer|notice|purpose\s+of\s+inspection|table\s+of\s+contents|report\s+overview|property\s+info(?:rmation)?|inspection\s+overview|home\s+inspection|photos?|photo\s+\d+|video|observations?|recommendations?|deficiencies|defects?|findings?|action\s+items?|notes?|comments?|inspector|client|agent|buyer|seller|standards?\s+of\s+practice|spectora\s+report\s+tools|thermal\s+image\s+samples?|further\s+evaluation|possible\s+hidden\s+damage|glossary|appendix|legend|key|page\s+\d+|minor\s+concerns?|major\s+concerns?|marginal\s+concerns?|significant\s+concerns?|safety\s+hazards?|maintenance\s+items?|repair\s*\/?\s*replace|repair\s+or\s+replace|deferred\s+cost|monitor|informational|fyi|details?|description|status|priority|severity|category|trade|item)$/i;
+
+const VALID_LOCATION_KEYWORD = /\b(?:kitchen|bath(?:room)?|powder|half\s+bath|bed(?:room)?|master|primary|guest|living|dining|family|great\s+room|den|office|study|loft|bonus|media|game|hall(?:way)?|foyer|entry(?:way)?|mudroom|laundry|utility|closet|pantry|garage|carport|attic|roof(?:ing)?|foundation|slab|basement|crawl\s*space|exterior|interior|front|rear|back|left|right|north|south|east|west|side|elevation|porch|patio|deck|balcony|yard|lot|driveway|sidewalk|walkway|fence|gate|pool|spa|stair(?:s|way)?|wall|ceiling|floor(?:ing)?|door|window|plumbing|electrical|hvac|heating|cooling|duct|water\s+heat(?:er|ing)|panel|service\s+entrance|branch\s+circuit|breaker|appliance|dishwasher|oven|range|cooktop|microwave|dryer|exhaust|fireplace|chimney|gutter|downspout|grading|drainage|irrigation|sprinkler|siding|soffit|fascia|trim|cabinet|counter(?:top)?|insulation|structural|gas\s+distribution|drains?|wastes?|vents?|disposer|garage\s+door|unit\s*#?\d+|room\s*#?\d+|suite\s*#?\d+|level\s*#?\d+|1st\s+floor|2nd\s+floor|3rd\s+floor|upstairs|downstairs|main\s+floor|upper\s+level|lower\s+level)\b/i;
+
 type BadgeMatch =
   | { kind: 'deficiency'; severity?: LocalTextCandidate['severity'] }
   | { kind: 'skip' };
 
 const SKIP_BADGE = /^(?:info(?:rmational)?|fyi|limitation(?:s)?|not\s+inspected|not\s+present|inspected|satisfactory|acceptable|good|pass(?:ed)?|no\s+(?:defects?|deficiencies)(?:\s+observed)?)$/i;
-const CRITICAL_BADGE = /^(?:safety\s+(?:hazard|issue|concern|defect|deficiency|item)|hazardous(?:\s+condition)?|fire\s+hazard|critical(?:\s+(?:defect|issue|concern|deficiency))?|urgent(?:\s+(?:repair|action|issue))?|immediate\s+(?:action|attention|repair|safety))$/i;
+const CRITICAL_BADGE = /^(?:safety\s+(?:hazards?|issues?|concerns?|defects?|deficienc(?:y|ies)|items?)|hazardous(?:\s+conditions?)?|fire\s+hazards?|critical(?:\s+(?:defects?|issues?|concerns?|deficienc(?:y|ies)))?|urgent(?:\s+(?:repairs?|actions?|issues?))?|immediate\s+(?:action|attention|repair|safety))$/i;
 const MAJOR_BADGE = /^(?:significant(?:\/major)?\s+concerns?|major\s+(?:concerns?|defects?|issues?|deficienc(?:y|ies)|repairs?)|repair\s*(?:\/|or)\s*replace|replace(?:ment)?(?:\s+needed|\s+recommended)?|action\s+required|immediate\s+repair|defective|unsatisfactory|fail(?:ed)?|significant\s+defects?)$/i;
-const NORMAL_DEFICIENCY_BADGE = /^(?:deficien(?:t|cy|cies)|defects?|marginal(?:\s+(?:concerns?|defects?|issues?))?|minor\s+(?:concerns?|defects?|issues?|deficienc(?:y|ies)|repairs?)(?:\s*\/\s*(?:maintenance(?:\s+items?)?|fyi|observations?))*|maintenance(?:\s+items?)?(?:\s*\/\s*fyi)?|action\s+items?|needs?\s+(?:attention|repair|service)|further\s+evaluation|monitor(?:\s*\/\s*maintain)?|deferred\s+cost|repair(?:\s+item|\s+recommended)?|recommended\s+(?:repair|upgrade|action)|recommendation|attention|improvement|correct(?:ion)?)$/i;
+const NORMAL_DEFICIENCY_BADGE = /^(?:deficien(?:t|cy|cies)|defects?|marginal(?:\s+(?:concerns?|defects?|issues?))?|minor\s+(?:concerns?|defects?|issues?|deficienc(?:y|ies)|repairs?)(?:\s*\/\s*(?:maintenance(?:\s+items?)?|fyi|observations?))*|maintenance(?:\s+items?)?(?:\s*\/\s*fyi)?|action\s+items?|needs?\s+(?:attention|repair|service)|further\s+evaluation|monitor(?:\s*\/\s*maintain)?|deferred\s+cost|repair(?:\s+items?|\s+recommended)?|recommended\s+(?:repairs?|upgrades?|actions?)|recommendations?|attention|improvements?|correct(?:ion)?)$/i;
 
 function classifyFindingBadge(line: string): BadgeMatch | null {
   const trimmed = cleanLine(line).replace(/[:.-]+$/, '').trim();
@@ -154,12 +185,21 @@ function isChrome(line: string): boolean {
   return line === '.' || PAGE_CHROME.some((pattern) => pattern.test(line));
 }
 
-function meaningfulLines(text: string): string[] {
-  return text
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .map(cleanLine)
-    .filter((line) => line && !isChrome(line));
+function meaningfulPageLines(text: string): PageLine[] {
+  const result: PageLine[] = [];
+  let currentPage = 1;
+  for (const raw of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const line = cleanLine(raw);
+    if (!line) continue;
+    const pageMatch = line.match(PAGE_MARKER);
+    if (pageMatch) {
+      currentPage = Number.parseInt(pageMatch[1]!, 10) || currentPage;
+      continue;
+    }
+    if (isChrome(line)) continue;
+    result.push({ text: line, pageNumber: currentPage });
+  }
+  return result;
 }
 
 function normalizeIdentity(value: string): string {
@@ -169,6 +209,59 @@ function normalizeIdentity(value: string): string {
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function titleCaseAllCaps(value: string): string {
+  if (value !== value.toUpperCase() || value.length < 4) return value;
+  const minorWords = new Set(['and', 'or', 'of', 'the', 'in', 'on', 'at', 'to', 'for']);
+  return value
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word, idx) => {
+      if (idx > 0 && minorWords.has(word)) return word;
+      if (/^(?:hvac|gfci|afci|ac|tv)$/i.test(word)) return word.toUpperCase();
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(' ');
+}
+
+/**
+ * Validate and normalize a location string so non-location headings, URLs,
+ * disclaimers, addresses, or report chrome never appear after the location icon.
+ */
+export function sanitizeLocation(
+  raw: string | null | undefined,
+  options: { explicit?: boolean } = {},
+): string | null {
+  if (!raw) return null;
+  let value = cleanLine(raw)
+    .replace(/^(?:location|room|area|section)\s*:\s*/i, '')
+    .replace(/^(?:[IVX]+\.|[A-Z]\.|\d{1,2}\.)\s+/, '')
+    .replace(/[:;,.-]+$/, '')
+    .trim();
+
+  if (!value || value.length < 2 || value.length > 60) return null;
+  if (NON_LOCATION_HEADING.test(value)) return null;
+  if (classifyFindingBadge(value)) return null;
+  if (isBoilerplate(value)) return null;
+  if (/https?:\/\/|www\.|@|\$\d|\b\d{3}[-.)\s]+\d{3}[-.\s]+\d{4}\b/i.test(value)) return null;
+  if (/^\d+\s+[A-Za-z]/.test(value)) return null; // Street address
+  if (/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(value)) return null; // Date
+  if (/[.!?]\s+\S/.test(value)) return null; // Multiple sentences
+  if (/\b(?:is|are|was|were|should|must|does|cannot|click|observed|recommended)\b/i.test(value)) {
+    return null;
+  }
+
+  const words = value.split(/\s+/);
+  if (words.length > 7) return null;
+
+  // Implicit headings must actually name a residential room, area, or building system
+  if (!options.explicit && !VALID_LOCATION_KEYWORD.test(value)) {
+    return null;
+  }
+
+  value = titleCaseAllCaps(value);
+  return value;
 }
 
 function isPositiveOnly(text: string): boolean {
@@ -181,11 +274,104 @@ function isBoilerplate(text: string): boolean {
   return BOILERPLATE.some((pattern) => pattern.test(text));
 }
 
+/**
+ * Clean extracted report text into a crisp, readable, professional punch-list
+ * sentence with no URLs, phone numbers, trailing fragments, or boilerplate fluff.
+ */
+export function cleanPunchSentence(raw: string, maxLength = 260): string {
+  let text = cleanLine(raw)
+    .replace(/^(?:[-*•▪‣–—]\s+|\[\s*[xX ]?\s*\]\s+|\(\d{1,3}\)\s+)/, '')
+    .replace(/https?:\/\/[^\s<>]+[^\s<>.,;:!?)]|www\.[^\s<>]+[^\s<>.,;:!?)]/gi, '')
+    .replace(/\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g, '')
+    .replace(/\b(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b/g, '')
+    .replace(/\(click here[^)]*\)/gi, '')
+    .replace(/\b(?:see|refer to)\s+(?:attached\s+)?photos?\s*#?\d*\.?/gi, '')
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Strip trailing generic contractor referral sentence when real issue text precedes it
+  const strippedReferral = text.replace(
+    /\s+(?:Recommend(?:ed)?\s+(?:that\s+)?(?:a\s+)?(?:qualified|licensed)|Contact\s+a\s+(?:qualified|licensed)|Have\s+a\s+(?:qualified|licensed))[^.!?]{0,160}\.?$/i,
+    '',
+  ).trim();
+  if (strippedReferral.length >= 20) text = strippedReferral;
+
+  if (!text) return '';
+
+  // Capitalize the first alphabetic character if it's lowercase
+  if (/^[a-z]/.test(text)) {
+    text = text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  if (text.length <= maxLength) return text;
+
+  const clipped = text.slice(0, maxLength);
+  const sentenceEnd = Math.max(
+    clipped.lastIndexOf('. '),
+    clipped.lastIndexOf('! '),
+    clipped.lastIndexOf('? '),
+  );
+  if (sentenceEnd >= 40) {
+    return clipped.slice(0, sentenceEnd + 1).trim();
+  }
+  const wordBoundary = clipped.lastIndexOf(' ');
+  return `${clipped.slice(0, wordBoundary > 40 ? wordBoundary : maxLength).replace(/[,;:\s-]+$/, '').trim()}.`;
+}
+
+function isJunkCandidate(text: string): boolean {
+  if (!text || text.length < 6) return true;
+  if (isBoilerplate(text) || isPositiveOnly(text)) return true;
+
+  // Must contain at least 2 real alphabetic words
+  const alphaWords = text.match(/[A-Za-z]{2,}/g) ?? [];
+  if (alphaWords.length < 2) return true;
+
+  // Reject lines dominated by digits/punctuation (tables of numbers, license codes, TOCs)
+  const alphaChars = (text.match(/[A-Za-z]/g) ?? []).length;
+  if (alphaChars / text.length < 0.45) return true;
+
+  // Reject broken sentence continuations starting with conjunctions/relative pronouns
+  if (/^(?:and|or|but|however|therefore|that|which|who|whom|whose|because)\s+[a-z]/i.test(text)) {
+    return true;
+  }
+
+  // Reject pure generic "contact a qualified contractor / further evaluation" without a defect
+  if (
+    /^(?:contact|consult|have|hire|recommend)\s+(?:a\s+)?(?:qualified|licensed|certified)\s+(?:contractor|professional|specialist|technician|electrician|plumber|roofer)/i.test(
+      text,
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+const VAGUE_TITLE = /^(?:mechanical\s+(?:surface\s+)?damage|general\s+(?:defect|damage|issue)|deficienc(?:y|ies)|issue|damage|crack|leak|repair|observation|note|concern)\.?$/i;
+
+function enrichVagueTitle(title: string, bodyLines: string[]): string {
+  const cleanedTitle = cleanPunchSentence(title, 220);
+  if (!VAGUE_TITLE.test(cleanedTitle) || bodyLines.length === 0) return cleanedTitle;
+
+  const bodyText = cleanPunchSentence(bodyLines.join(' '), 220);
+  if (!bodyText || isJunkCandidate(bodyText)) return cleanedTitle;
+
+  const firstSentenceMatch = bodyText.match(/^(.+?[.!?])(?:\s|$)/);
+  const firstSentence = firstSentenceMatch ? firstSentenceMatch[1]!.trim() : bodyText;
+  if (
+    firstSentence.length >= 12
+    && !normalizeIdentity(firstSentence).includes(normalizeIdentity(cleanedTitle))
+  ) {
+    return cleanPunchSentence(`${cleanedTitle.replace(/\.$/, '')} — ${firstSentence}`, 260);
+  }
+  return cleanedTitle;
+}
+
 function isPotentialIssue(text: string): boolean {
   return text.length >= 6
     && text.length <= 1_200
-    && !isPositiveOnly(text)
-    && !isBoilerplate(text)
+    && !isJunkCandidate(text)
     && ACTIONABLE.test(text);
 }
 
@@ -208,88 +394,107 @@ function dedupe(items: LocalTextCandidate[]): LocalTextCandidate[] {
 }
 
 function parseStructured(text: string): LocalTextCandidate[] {
+  // Track page numbers for structured confirmation items too
+  const pageByNumber = new Map<number, number>();
+  let currentPage = 1;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const pm = line.match(PAGE_MARKER);
+    if (pm) {
+      currentPage = Number.parseInt(pm[1]!, 10) || currentPage;
+      continue;
+    }
+    const header = line.match(/^(\d{1,4})\.\s+(.+)$/);
+    if (header) pageByNumber.set(Number.parseInt(header[1]!, 10), currentPage);
+  }
+
   return parseStructuredInspectionReport(text).map((item) => ({
-    text: item.text,
-    location: item.location,
+    text: cleanPunchSentence(item.text),
+    location: sanitizeLocation(item.location, { explicit: true }),
     repaired: false,
     severity: item.severity,
+    pageNumber: pageByNumber.get(item.number),
     strategy: 'structured-confirmation',
   }));
 }
 
-function nextNonSystemLine(lines: string[], start: number): number {
+function nextNonSystemLine(lines: PageLine[], start: number): number {
   for (let index = start; index < lines.length; index++) {
-    if (!TREC_SYSTEM_HEADING.test(lines[index]!)) return index;
+    if (!TREC_SYSTEM_HEADING.test(lines[index]!.text)) return index;
   }
   return -1;
 }
 
-function splitSubItems(lines: string[]): string[] {
-  const items: string[] = [];
+function splitSubItems(lines: PageLine[]): Array<{ text: string; pageNumber: number }> {
+  const items: Array<{ text: string; pageNumber: number }> = [];
   let current: string[] = [];
+  let currentPage = lines[0]?.pageNumber ?? 1;
   let foundMarkers = false;
 
   const flush = () => {
-    const text = compactText(current);
-    if (text) items.push(text);
+    const text = cleanPunchSentence(current.join(' '), 320);
+    if (text) items.push({ text, pageNumber: currentPage });
     current = [];
   };
 
-  for (const line of lines) {
-    const marker = line.match(SUB_ITEM);
+  for (const entry of lines) {
+    const marker = entry.text.match(SUB_ITEM);
     if (marker) {
       foundMarkers = true;
       flush();
+      currentPage = entry.pageNumber;
       if (marker[2]) current.push(marker[2]);
     } else {
-      current.push(line);
+      if (current.length === 0) currentPage = entry.pageNumber;
+      current.push(entry.text);
     }
   }
   flush();
 
   if (!foundMarkers) return items;
-  return items.filter((item) => !/^the following items?.{0,80}(?:attention|repair|deficien)/i.test(item));
+  return items.filter((item) => !/^the following items?.{0,80}(?:attention|repair|deficien)/i.test(item.text));
 }
 
 /** Parse the concise deficient-only appendix used by TREC inspection reports. */
-function parseTrecSummary(lines: string[]): LocalTextCandidate[] {
-  const summaryIndex = lines.findIndex((line) => SUMMARY_SECTION_HEADING.test(line));
+function parseTrecSummary(lines: PageLine[]): LocalTextCandidate[] {
+  const summaryIndex = lines.findIndex((entry) => SUMMARY_SECTION_HEADING.test(entry.text));
   if (summaryIndex < 0) return [];
 
   const items: LocalTextCandidate[] = [];
   for (let index = summaryIndex + 1; index < lines.length; index++) {
-    if (SUMMARY_END_HEADING.test(lines[index]!)) break;
-    const heading = lines[index]!.match(TREC_COMPONENT_HEADING);
+    if (SUMMARY_END_HEADING.test(lines[index]!.text)) break;
+    const heading = lines[index]!.text.match(TREC_COMPONENT_HEADING);
     if (!heading) continue;
 
     const badgeIndex = nextNonSystemLine(lines, index + 1);
-    const badge = badgeIndex >= 0 ? classifyFindingBadge(lines[badgeIndex]!) : null;
+    const badge = badgeIndex >= 0 ? classifyFindingBadge(lines[badgeIndex]!.text) : null;
     if (badgeIndex < 0 || badge?.kind !== 'deficiency') continue;
 
-    const location = heading[2]!.trim();
-    const body: string[] = [];
+    const location = sanitizeLocation(heading[2]!, { explicit: true });
+    const body: PageLine[] = [];
     let cursor = badgeIndex + 1;
     for (; cursor < lines.length; cursor++) {
-      const line = lines[cursor]!;
-      if (SUMMARY_END_HEADING.test(line)) break;
-      const possibleHeading = line.match(TREC_COMPONENT_HEADING);
+      const entry = lines[cursor]!;
+      if (SUMMARY_END_HEADING.test(entry.text)) break;
+      const possibleHeading = entry.text.match(TREC_COMPONENT_HEADING);
       if (possibleHeading) {
         const possibleBadgeIndex = nextNonSystemLine(lines, cursor + 1);
-        const possibleBadge = possibleBadgeIndex >= 0 ? classifyFindingBadge(lines[possibleBadgeIndex]!) : null;
+        const possibleBadge = possibleBadgeIndex >= 0 ? classifyFindingBadge(lines[possibleBadgeIndex]!.text) : null;
         if (possibleBadge?.kind === 'deficiency') break;
       }
-      if (/^home inspectors? are not required/i.test(line)) break;
-      if (TREC_SYSTEM_HEADING.test(line)) continue;
-      body.push(line);
+      if (/^home inspectors? are not required/i.test(entry.text)) break;
+      if (TREC_SYSTEM_HEADING.test(entry.text)) continue;
+      body.push(entry);
     }
 
-    for (const itemText of splitSubItems(body)) {
-      if (isPositiveOnly(itemText) || isBoilerplate(itemText)) continue;
+    for (const sub of splitSubItems(body)) {
+      if (isJunkCandidate(sub.text)) continue;
       items.push({
-        text: itemText,
+        text: sub.text,
         location,
         repaired: false,
         severity: badge.severity,
+        pageNumber: sub.pageNumber,
         strategy: 'trec-summary',
       });
     }
@@ -299,19 +504,37 @@ function parseTrecSummary(lines: string[]): LocalTextCandidate[] {
   return dedupe(items);
 }
 
-function matchFindingHeader(line: string): { title: string; style: 'colon' | 'hierarchical' | 'labeled' } | null {
+function matchFindingHeader(
+  lines: PageLine[],
+  index: number,
+): { title: string; style: 'colon' | 'hierarchical' | 'labeled'; headerEndIndex: number } | null {
+  const line = lines[index]!.text;
+
   const trec = line.match(TREC_NUMBERED_ITEM);
-  if (trec) return { title: cleanLine(trec[2]!), style: 'colon' };
+  if (trec) return { title: cleanLine(trec[2]!), style: 'colon', headerEndIndex: index };
 
   const labeled = line.match(LABELED_FINDING_ITEM);
-  if (labeled) return { title: cleanLine(labeled[2]!), style: 'labeled' };
+  if (labeled) return { title: cleanLine(labeled[2]!), style: 'labeled', headerEndIndex: index };
 
   const hierarchical = line.match(HIERARCHICAL_FINDING_ITEM);
   if (hierarchical) {
     const title = cleanLine(hierarchical[2]!);
-    // Avoid matching table-of-contents lines ending in bare page numbers
     if (!/\.{3,}\s*\d+$/.test(title)) {
-      return { title, style: 'hierarchical' };
+      return { title, style: 'hierarchical', headerEndIndex: index };
+    }
+  }
+
+  // Spectora standard PDFs often place `1.1.1` on its own line right above the title
+  if (STANDALONE_HIERARCHICAL_NUM.test(line) && index + 1 < lines.length) {
+    const nextLine = lines[index + 1]!.text;
+    if (
+      nextLine.length >= 4
+      && nextLine.length <= 160
+      && /^[A-Za-z]/.test(nextLine)
+      && !classifyFindingBadge(nextLine)
+      && !/\.{3,}\s*\d+$/.test(nextLine)
+    ) {
+      return { title: cleanLine(nextLine), style: 'hierarchical', headerEndIndex: index + 1 };
     }
   }
 
@@ -320,56 +543,70 @@ function matchFindingHeader(line: string): { title: string; style: 'colon' | 'hi
 
 /**
  * Parse inspection reports that label each finding as `1: Title`, `1.1.1 Title`,
- * or `Item 1: Title` with a deficiency/severity badge (Spectora, TREC,
- * HomeGauge, Home Inspector Pro, Palm-Tech, etc.).
+ * or `Item 1: Title` with a deficiency/severity badge, grouped severity header,
+ * or `Recommendation:` block (Spectora, TREC, HomeGauge, HIP, Palm-Tech, etc.).
  */
-function parseNumberedDeficiencies(lines: string[], fullText: string): LocalTextCandidate[] {
+function parseNumberedDeficiencies(lines: PageLine[], fullText: string): LocalTextCandidate[] {
   const items: LocalTextCandidate[] = [];
   let activeSection: string | null = null;
+  let activeGroupBadge: BadgeMatch | null = null;
   const hasSignature = INSPECTION_SIGNATURE.test(fullText);
 
   for (let index = 0; index < lines.length; index++) {
-    const line = lines[index]!;
+    const entry = lines[index]!;
+    const line = entry.text;
 
     const component = line.match(TREC_COMPONENT_HEADING);
     if (component) {
-      activeSection = component[2]!.trim();
+      activeSection = sanitizeLocation(component[2]!, { explicit: true });
       continue;
     }
 
     if (TREC_SYSTEM_HEADING.test(line)) {
-      const cleanedSystem = line.replace(/^[IVX]+\.\s+/, '').trim();
-      if (!activeSection) activeSection = cleanedSystem;
+      const cleanedSystem = sanitizeLocation(line, { explicit: false });
+      if (cleanedSystem && !activeSection) activeSection = cleanedSystem;
       continue;
     }
 
     const numberedSection = line.match(NUMBERED_SECTION_HEADING);
     if (numberedSection && !/[.!?]$/.test(line)) {
-      const candidateSection = numberedSection[2]!.trim();
-      if (!classifyFindingBadge(candidateSection) && !ACTIONABLE.test(candidateSection)) {
+      const candidateSection = sanitizeLocation(numberedSection[2]!, { explicit: false });
+      if (candidateSection && !ACTIONABLE.test(numberedSection[2]!)) {
         activeSection = candidateSection;
         continue;
       }
     }
 
-    const header = matchFindingHeader(line);
+    // Track standalone severity group headers (e.g., Spectora Summary grouped by "Major Defect" / "Safety Hazard")
+    const standaloneBadge = classifyFindingBadge(line);
+    if (standaloneBadge) {
+      activeGroupBadge = standaloneBadge;
+      continue;
+    }
+
+    const header = matchFindingHeader(lines, index);
     if (!header) continue;
 
     const inline = splitInlineBadge(header.title);
-    const nextLineBadge = classifyFindingBadge(lines[index + 1] ?? '');
-    const badge = nextLineBadge ?? inline.badge;
+    const afterHeaderIdx = header.headerEndIndex + 1;
+    const nextLineBadge = afterHeaderIdx < lines.length ? classifyFindingBadge(lines[afterHeaderIdx]!.text) : null;
+    const directBadge = nextLineBadge ?? inline.badge;
 
-    if (!badge || badge.kind === 'skip') continue;
+    if (directBadge?.kind === 'skip') {
+      index = afterHeaderIdx;
+      continue;
+    }
 
-    const bodyStart = nextLineBadge ? index + 2 : index + 1;
+    const bodyStart = nextLineBadge ? afterHeaderIdx + 1 : afterHeaderIdx;
     const body: string[] = [];
     let itemLocation = activeSection;
+    let hasRecommendationOrLocation = false;
     let cursor = bodyStart;
 
     for (; cursor < lines.length; cursor++) {
-      const next = lines[cursor]!;
+      const next = lines[cursor]!.text;
       if (
-        matchFindingHeader(next)
+        matchFindingHeader(lines, cursor)
         || TREC_COMPONENT_HEADING.test(next)
         || TREC_SYSTEM_HEADING.test(next)
       ) {
@@ -378,8 +615,19 @@ function parseNumberedDeficiencies(lines: string[], fullText: string): LocalText
 
       const locMatch = next.match(/^(?:location|room|area)\s*:\s*(.{2,80})$/i);
       if (locMatch) {
-        itemLocation = cleanLine(locMatch[1]!);
+        const cleanLoc = sanitizeLocation(locMatch[1]!, { explicit: true });
+        if (cleanLoc) itemLocation = cleanLoc;
+        hasRecommendationOrLocation = true;
         continue;
+      }
+
+      const recMatch = next.match(RECOMMENDATION_LINE);
+      if (recMatch) {
+        hasRecommendationOrLocation = true;
+        if (recMatch[1] && !isBoilerplate(recMatch[1])) {
+          body.push(recMatch[1]);
+        }
+        break;
       }
 
       if (FINDING_BODY_STOP.test(next)) break;
@@ -387,20 +635,32 @@ function parseNumberedDeficiencies(lines: string[], fullText: string): LocalText
       body.push(next);
     }
 
-    const title = cleanLine(inline.title);
-    if (!title || classifyFindingBadge(title)) {
+    const effectiveBadge =
+      directBadge
+      ?? (activeGroupBadge?.kind === 'deficiency' ? activeGroupBadge : null)
+      ?? (hasRecommendationOrLocation && header.style === 'hierarchical' ? { kind: 'deficiency' as const } : null);
+
+    if (!effectiveBadge) {
       index = cursor - 1;
       continue;
     }
 
-    const context = compactText([title, ...body], 600);
-    if (!isPositiveOnly(context) && !isBoilerplate(title)) {
+    const rawTitle = cleanLine(inline.title);
+    if (!rawTitle || classifyFindingBadge(rawTitle)) {
+      index = cursor - 1;
+      continue;
+    }
+
+    const finalText = enrichVagueTitle(rawTitle, body);
+    const context = compactText([rawTitle, ...body], 600);
+    if (!isJunkCandidate(finalText) && !isPositiveOnly(context)) {
       items.push({
-        text: title,
+        text: finalText,
         classificationText: context,
         location: itemLocation,
         repaired: false,
-        severity: badge.severity,
+        severity: effectiveBadge.severity,
+        pageNumber: entry.pageNumber,
         strategy: 'numbered-deficiencies',
       });
     }
@@ -422,15 +682,16 @@ const CHECKLIST_METADATA_PREFIX = /^(?:entity|property|borrower|closing\s+date|l
  * Parse tabular condition-checklist PDF reports (e.g. lender/servicing and QA
  * reports formatted as `Section` -> `Title Conditions Comments` -> `<Item> <Status> [Notes]`).
  */
-function parseInspectionChecklist(lines: string[]): LocalTextCandidate[] {
-  const hasChecklistHeader = lines.some((line) => CHECKLIST_TABLE_HEADER.test(line));
+function parseInspectionChecklist(lines: PageLine[]): LocalTextCandidate[] {
+  const hasChecklistHeader = lines.some((entry) => CHECKLIST_TABLE_HEADER.test(entry.text));
   if (!hasChecklistHeader) return [];
 
   const items: LocalTextCandidate[] = [];
   let activeLocation: string | null = null;
   let inChecklistTable = false;
 
-  for (const line of lines) {
+  for (const entry of lines) {
+    const line = entry.text;
     if (CHECKLIST_TABLE_HEADER.test(line)) {
       inChecklistTable = true;
       continue;
@@ -446,7 +707,8 @@ function parseInspectionChecklist(lines: string[]): LocalTextCandidate[] {
       const words = line.split(/\s+/);
       const lastWord = words[words.length - 1] ?? '';
       if (!CHECKLIST_PASS_STATUS.test(lastWord) && !CHECKLIST_DEFICIENT_STATUS.test(lastWord)) {
-        activeLocation = headingLocation(line);
+        const cleanLoc = sanitizeLocation(line, { explicit: false });
+        if (cleanLoc) activeLocation = cleanLoc;
         continue;
       }
     }
@@ -459,9 +721,9 @@ function parseInspectionChecklist(lines: string[]): LocalTextCandidate[] {
       const status = cleanLine(deficientMatch[2]!);
       const comment = cleanLine(deficientMatch[3] ?? '');
       if (component && !isBoilerplate(component)) {
-        const text = comment
-          ? `${component} — ${status}: ${comment}`
-          : `${component} — ${status}`;
+        const text = cleanPunchSentence(
+          comment ? `${component} — ${status}: ${comment}` : `${component} — ${status}`,
+        );
         const severity: LocalTextCandidate['severity'] = /safety|hazard/i.test(status)
           ? 'critical'
           : /replace|fail|unsatisfactory|poor|inoperable|leaking/i.test(status)
@@ -473,6 +735,7 @@ function parseInspectionChecklist(lines: string[]): LocalTextCandidate[] {
           location: activeLocation,
           repaired: false,
           severity,
+          pageNumber: entry.pageNumber,
           strategy: 'inspection-checklist',
         });
       }
@@ -483,12 +746,15 @@ function parseInspectionChecklist(lines: string[]): LocalTextCandidate[] {
     if (negBoolMatch) {
       const component = cleanLine(negBoolMatch[1]!);
       const comment = cleanLine(negBoolMatch[2] ?? '');
-      const text = comment ? `${component} — No (${comment})` : `${component} — No`;
+      const text = cleanPunchSentence(
+        comment ? `${component} — No (${comment})` : `${component} — No`,
+      );
       items.push({
         text,
         classificationText: [activeLocation, text].filter(Boolean).join(' — '),
         location: activeLocation,
         repaired: false,
+        pageNumber: entry.pageNumber,
         strategy: 'inspection-checklist',
       });
       continue;
@@ -499,12 +765,13 @@ function parseInspectionChecklist(lines: string[]): LocalTextCandidate[] {
       const component = cleanLine(passWithComment[1]!);
       const comment = cleanLine(passWithComment[3]!);
       if (component && comment && isPotentialIssue(comment)) {
-        const text = `${component} — ${comment}`;
+        const text = cleanPunchSentence(`${component} — ${comment}`);
         items.push({
           text,
           classificationText: [activeLocation, text].filter(Boolean).join(' — '),
           location: activeLocation,
           repaired: false,
+          pageNumber: entry.pageNumber,
           strategy: 'inspection-checklist',
         });
       }
@@ -515,24 +782,107 @@ function parseInspectionChecklist(lines: string[]): LocalTextCandidate[] {
 }
 
 /**
+ * Parse 3rd-party reports structured around `Recommendation:` / `Action Required:`
+ * blocks (common across Spectora, HomeGauge, Home Inspector Pro, and InterNACHI
+ * PDFs when numbered badges are omitted).
+ */
+function parseRecommendationBlocks(lines: PageLine[]): LocalTextCandidate[] {
+  const items: LocalTextCandidate[] = [];
+  let activeLocation: string | null = null;
+  let activeSeverity: LocalTextCandidate['severity'] = undefined;
+
+  for (let index = 0; index < lines.length; index++) {
+    const entry = lines[index]!;
+    const line = entry.text;
+
+    const locLine = line.match(/^(?:location|room|area)\s*:\s*(.{2,80})$/i);
+    if (locLine) {
+      const cleanLoc = sanitizeLocation(locLine[1]!, { explicit: true });
+      if (cleanLoc) activeLocation = cleanLoc;
+      continue;
+    }
+
+    const badge = classifyFindingBadge(line);
+    if (badge) {
+      activeSeverity = badge.kind === 'deficiency' ? badge.severity : undefined;
+      continue;
+    }
+
+    if (looksLikeHeading(line)) {
+      const cleanLoc = sanitizeLocation(line, { explicit: false });
+      if (cleanLoc) activeLocation = cleanLoc;
+    }
+
+    const recMatch = line.match(RECOMMENDATION_LINE);
+    if (!recMatch) continue;
+
+    // Look back 1..4 lines for the observation/defect statement right above `Recommendation:`
+    const priorLines: string[] = [];
+    for (let back = index - 1; back >= Math.max(0, index - 4); back--) {
+      const prev = lines[back]!.text;
+      if (
+        RECOMMENDATION_LINE.test(prev)
+        || SUMMARY_SECTION_HEADING.test(prev)
+        || TREC_COMPONENT_HEADING.test(prev)
+        || TREC_SYSTEM_HEADING.test(prev)
+        || classifyFindingBadge(prev)
+        || /^(?:location|room|area)\s*:/i.test(prev)
+      ) {
+        break;
+      }
+      if (looksLikeHeading(prev) && sanitizeLocation(prev, { explicit: false })) break;
+      priorLines.unshift(prev);
+    }
+
+    const recBody = [recMatch[1] ?? ''];
+    if (index + 1 < lines.length && !looksLikeHeading(lines[index + 1]!.text) && !RECOMMENDATION_LINE.test(lines[index + 1]!.text)) {
+      const nextLine = lines[index + 1]!.text;
+      if (nextLine.length <= 220 && !classifyFindingBadge(nextLine)) {
+        recBody.push(nextLine);
+      }
+    }
+
+    const observation = cleanPunchSentence(priorLines.join(' '), 240);
+    const recommendation = cleanPunchSentence(recBody.join(' '), 240);
+    const chosen = !isJunkCandidate(observation) && ACTIONABLE.test(observation)
+      ? observation
+      : !isJunkCandidate(recommendation) && ACTIONABLE.test(recommendation)
+        ? recommendation
+        : '';
+
+    if (chosen) {
+      items.push({
+        text: chosen,
+        classificationText: compactText([observation, recommendation, activeLocation ?? ''], 500),
+        location: activeLocation,
+        repaired: false,
+        severity: activeSeverity,
+        pageNumber: entry.pageNumber,
+        strategy: 'recommendation-blocks',
+      });
+    }
+  }
+
+  return items.length >= 2 ? dedupe(items) : [];
+}
+
+/**
  * Parse general inspection report summary sections (`Report Summary`,
  * `Inspection Summary`, `Deficiency Summary`, `Action Items`, `Punch List`)
  * that do not follow strict TREC `A.` or `1:` syntax.
  */
-function parseReportSummarySection(lines: string[]): LocalTextCandidate[] {
-  const summaryStart = lines.findIndex((line) => SUMMARY_SECTION_HEADING.test(line));
+function parseReportSummarySection(lines: PageLine[]): LocalTextCandidate[] {
+  const summaryStart = lines.findIndex((entry) => SUMMARY_SECTION_HEADING.test(entry.text));
   if (summaryStart < 0) return [];
 
-  const sectionLines: string[] = [];
+  const sectionLines: PageLine[] = [];
   for (let index = summaryStart + 1; index < lines.length; index++) {
-    const line = lines[index]!;
-    if (SUMMARY_END_HEADING.test(line)) break;
-    // If an upfront summary transitions into the full TREC body after collecting
-    // findings, stop so we do not duplicate or pull in full-report prose.
-    if (sectionLines.length > 0 && /^I\.\s+STRUCTURAL\s+SYSTEMS$/i.test(line) && index - summaryStart > 5) {
+    const entry = lines[index]!;
+    if (SUMMARY_END_HEADING.test(entry.text)) break;
+    if (sectionLines.length > 0 && /^I\.\s+STRUCTURAL\s+SYSTEMS$/i.test(entry.text) && index - summaryStart > 5) {
       break;
     }
-    sectionLines.push(line);
+    sectionLines.push(entry);
   }
 
   if (sectionLines.length === 0) return [];
@@ -542,6 +892,7 @@ function parseReportSummarySection(lines: string[]): LocalTextCandidate[] {
   let current: string[] | null = null;
   let currentLocation: string | null = null;
   let currentSeverity: LocalTextCandidate['severity'] = undefined;
+  let currentPage = sectionLines[0]!.pageNumber;
   let skipCurrent = false;
 
   const flush = () => {
@@ -551,14 +902,15 @@ function parseReportSummarySection(lines: string[]): LocalTextCandidate[] {
       skipCurrent = false;
       return;
     }
-    const text = compactText(current, 500);
-    if (text && (currentSeverity || isPotentialIssue(text)) && !isPositiveOnly(text) && !isBoilerplate(text)) {
+    const text = cleanPunchSentence(current.join(' '), 260);
+    if (text && (currentSeverity || ACTIONABLE.test(text)) && !isJunkCandidate(text)) {
       items.push({
         text,
-        classificationText: [activeLocation, text].filter(Boolean).join(' — '),
+        classificationText: [currentLocation, text].filter(Boolean).join(' — '),
         location: currentLocation,
         repaired: false,
         severity: currentSeverity,
+        pageNumber: currentPage,
         strategy: 'report-summary',
       });
     }
@@ -567,8 +919,10 @@ function parseReportSummarySection(lines: string[]): LocalTextCandidate[] {
     skipCurrent = false;
   };
 
-  for (const line of sectionLines) {
-    if (/\.{3,}\s*\d+$/.test(line)) continue; // Table-of-contents line
+  for (let index = 0; index < sectionLines.length; index++) {
+    const entry = sectionLines[index]!;
+    const line = entry.text;
+    if (/\.{3,}\s*\d+$/.test(line)) continue;
 
     const badge = classifyFindingBadge(line);
     if (badge) {
@@ -582,17 +936,20 @@ function parseReportSummarySection(lines: string[]): LocalTextCandidate[] {
 
     const locLine = line.match(/^(?:location|room|area)\s*:\s*(.{2,80})$/i);
     if (locLine) {
-      const loc = cleanLine(locLine[1]!);
-      if (current) currentLocation = loc;
-      else activeLocation = loc;
+      const loc = sanitizeLocation(locLine[1]!, { explicit: true });
+      if (loc) {
+        if (current) currentLocation = loc;
+        else activeLocation = loc;
+      }
       continue;
     }
 
     const marker = line.match(LIST_MARKER) ?? line.match(SUB_ITEM);
-    const finding = matchFindingHeader(line);
+    const finding = matchFindingHeader(sectionLines, index);
     if (finding || marker) {
       flush();
       const rawText = finding ? finding.title : cleanLine(marker![2] ?? marker![1] ?? '');
+      if (finding) index = finding.headerEndIndex;
       const inline = splitInlineBadge(rawText);
       if (inline.badge?.kind === 'skip') {
         skipCurrent = true;
@@ -600,6 +957,7 @@ function parseReportSummarySection(lines: string[]): LocalTextCandidate[] {
         current = [inline.title];
         currentLocation = activeLocation;
         currentSeverity = inline.badge?.severity;
+        currentPage = entry.pageNumber;
       }
       continue;
     }
@@ -607,25 +965,31 @@ function parseReportSummarySection(lines: string[]): LocalTextCandidate[] {
     const trecComp = line.match(TREC_COMPONENT_HEADING);
     if (trecComp) {
       flush();
-      activeLocation = trecComp[2]!.trim();
+      const loc = sanitizeLocation(trecComp[2]!, { explicit: true });
+      if (loc) activeLocation = loc;
       continue;
     }
 
     if (looksLikeHeading(line)) {
       flush();
-      activeLocation = headingLocation(line);
+      const loc = sanitizeLocation(line, { explicit: false });
+      if (loc) activeLocation = loc;
       continue;
     }
 
     if (current && line.length <= 300 && !FINDING_BODY_STOP.test(line)) {
       current.push(line);
     } else if (!current && isPotentialIssue(line)) {
-      items.push({
-        text: line,
-        location: activeLocation,
-        repaired: false,
-        strategy: 'report-summary',
-      });
+      const cleaned = cleanPunchSentence(line);
+      if (!isJunkCandidate(cleaned)) {
+        items.push({
+          text: cleaned,
+          location: activeLocation,
+          repaired: false,
+          pageNumber: entry.pageNumber,
+          strategy: 'report-summary',
+        });
+      }
     }
   }
   flush();
@@ -644,39 +1008,51 @@ function looksLikeHeading(line: string): boolean {
   return words.length <= 8 && (line === line.toUpperCase() || titleWords >= Math.ceil(words.length * 0.6));
 }
 
-function headingLocation(line: string): string {
-  return line.replace(/^(?:location|room|area)\s*:\s*/i, '').replace(/:$/, '').trim();
-}
-
-function parseExplicitList(lines: string[]): LocalTextCandidate[] {
-  const rawItems: { text: string; location: string | null }[] = [];
+function parseExplicitList(lines: PageLine[]): LocalTextCandidate[] {
+  const rawItems: { text: string; location: string | null; pageNumber: number }[] = [];
   let activeLocation: string | null = null;
   let current: string[] | null = null;
   let currentLocation: string | null = null;
+  let currentPage = 1;
 
   const flush = () => {
     if (!current) return;
-    const text = compactText(current);
-    if (text) rawItems.push({ text, location: currentLocation });
+    const text = cleanPunchSentence(current.join(' '), 260);
+    if (text) rawItems.push({ text, location: currentLocation, pageNumber: currentPage });
     current = null;
   };
 
-  for (const line of lines) {
+  for (const entry of lines) {
+    const line = entry.text;
+    if (/\.{3,}\s*\d+$/.test(line)) continue; // Table of contents line
+
+    const locLine = line.match(/^(?:location|room|area)\s*:\s*(.{2,80})$/i);
+    if (locLine) {
+      flush();
+      const loc = sanitizeLocation(locLine[1]!, { explicit: true });
+      if (loc) activeLocation = loc;
+      continue;
+    }
+
     const marker = line.match(LIST_MARKER);
     if (marker) {
       flush();
       current = [marker[1]!];
       currentLocation = activeLocation;
+      currentPage = entry.pageNumber;
       continue;
     }
 
     if (looksLikeHeading(line)) {
       flush();
-      activeLocation = headingLocation(line);
+      const loc = sanitizeLocation(line, { explicit: false });
+      if (loc) activeLocation = loc;
       continue;
     }
 
-    if (current && line.length <= 300) current.push(line);
+    if (current && current.length < 3 && line.length <= 220 && !isBoilerplate(line)) {
+      current.push(line);
+    }
   }
   flush();
 
@@ -688,23 +1064,32 @@ function parseExplicitList(lines: string[]): LocalTextCandidate[] {
   })));
 }
 
-function parseActionableText(lines: string[]): LocalTextCandidate[] {
-  // This is intentionally conservative. Large narrative reports must match a
-  // known profile instead of turning legal/report boilerplate into punch items.
+function parseActionableText(lines: PageLine[]): LocalTextCandidate[] {
+  // Conservative cap: large narrative reports should match a structured profile
   if (lines.length > 300) return [];
 
   const items: LocalTextCandidate[] = [];
   let activeLocation: string | null = null;
-  for (const line of lines) {
-    if (looksLikeHeading(line)) {
-      activeLocation = headingLocation(line);
+  for (const entry of lines) {
+    const line = entry.text;
+    const locLine = line.match(/^(?:location|room|area)\s*:\s*(.{2,80})$/i);
+    if (locLine) {
+      const loc = sanitizeLocation(locLine[1]!, { explicit: true });
+      if (loc) activeLocation = loc;
       continue;
     }
-    if (!isPotentialIssue(line)) continue;
+    if (looksLikeHeading(line)) {
+      const loc = sanitizeLocation(line, { explicit: false });
+      if (loc) activeLocation = loc;
+      continue;
+    }
+    const cleaned = cleanPunchSentence(line);
+    if (!isPotentialIssue(cleaned)) continue;
     items.push({
-      text: line,
+      text: cleaned,
       location: activeLocation,
       repaired: false,
+      pageNumber: entry.pageNumber,
       strategy: 'actionable-text',
     });
   }
@@ -718,7 +1103,7 @@ export function extractLocalTextCandidates(
   const structured = parseStructured(text);
   if (structured.length > 0) return { items: structured, strategy: 'structured-confirmation' };
 
-  const lines = meaningfulLines(text);
+  const lines = meaningfulPageLines(text);
   const summary = parseTrecSummary(lines);
   if (summary.length > 0) return { items: summary, strategy: 'trec-summary' };
 
@@ -730,6 +1115,9 @@ export function extractLocalTextCandidates(
 
   const reportSummary = parseReportSummarySection(lines);
   if (reportSummary.length > 0) return { items: reportSummary, strategy: 'report-summary' };
+
+  const recommendations = parseRecommendationBlocks(lines);
+  if (recommendations.length > 0) return { items: recommendations, strategy: 'recommendation-blocks' };
 
   if (options.allowGeneric === false) return { items: [], strategy: 'none' };
 
@@ -787,9 +1175,6 @@ export function extractLocalTableCandidates(rows: string[][]): LocalExtractionRe
     const headers = row.map(normalizedHeader);
     const nextDescriptionColumn = findHeaderIndex(headers, DESCRIPTION_HEADERS);
 
-    // readSpreadsheetRows concatenates worksheets. Treat every recognized
-    // header as a new table so a later sheet can use a different column order,
-    // and never emit that sheet's header as a punch item.
     if (nextDescriptionColumn >= 0) {
       descriptionColumn = nextDescriptionColumn;
       locationColumn = findHeaderIndex(headers, LOCATION_HEADERS);
@@ -799,18 +1184,18 @@ export function extractLocalTableCandidates(rows: string[][]): LocalExtractionRe
       continue;
     }
 
-    // If the workbook contains a recognized table, ignore title/preamble rows
-    // before its first header. For a genuinely headerless file, retain only
-    // conservative, actionable rows instead of turning arbitrary tabular data
-    // (for example a contacts list) into punch items.
     if (hasRecognizedHeader && descriptionColumn < 0) continue;
-    const text = descriptionColumn >= 0
+    const rawText = descriptionColumn >= 0
       ? row[descriptionColumn] ?? ''
       : row.filter(Boolean).join(' — ');
-    if (!text || isPositiveOnly(text) || /^(?:n\/?a|none|pass|passed)$/i.test(text)) continue;
-    if (!hasRecognizedHeader && !isPotentialIssue(text)) continue;
+    if (!rawText || isPositiveOnly(rawText) || /^(?:n\/?a|none|pass|passed)$/i.test(rawText)) continue;
+    if (!hasRecognizedHeader && !isPotentialIssue(rawText)) continue;
 
-    const location = locationColumn >= 0 ? row[locationColumn] || null : null;
+    const text = cleanPunchSentence(rawText, 300);
+    if (!text) continue;
+
+    const rawLocation = locationColumn >= 0 ? row[locationColumn] || null : null;
+    const location = sanitizeLocation(rawLocation, { explicit: true });
     const status = statusColumn >= 0 ? row[statusColumn] ?? '' : '';
     const severity = severityColumn >= 0 ? severityValue(row[severityColumn] ?? '') : undefined;
     const trade = tradeColumn >= 0 ? explicitTrade(row[tradeColumn] ?? '') : undefined;

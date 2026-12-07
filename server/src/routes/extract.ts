@@ -12,6 +12,10 @@ import path from 'node:path';
 import { prisma } from '../lib/prisma.js';
 import { getUserOrgContext, tenantScopeWhere } from '../lib/org-access.js';
 import { extractPdfText, type PdfContent } from '../services/pdf-text.js';
+import {
+  assignPhotosToItems,
+  extractPdfPhotosForPages,
+} from '../services/pdf-images.js';
 import { classifyBySection } from '../services/classify.js';
 import { classifyTextItems } from '../services/text-classify.js';
 import { readSpreadsheetTables } from '../services/spreadsheet.js';
@@ -596,25 +600,52 @@ extractRouter.post('/:fileId', async (req, res) => {
       throw noItemsError();
     }
 
-    const items = await classifyCandidates(candidates, feedback);
+    const classifiedItems = await classifyCandidates(candidates, feedback);
+
+    let itemsWithPhotos = classifiedItems.map((item) => ({
+      ...item,
+      extractedPhotos: [] as Array<{ name: string; url: string }>,
+    }));
+
+    if (mime === 'application/pdf' || extension === '.pdf') {
+      const candidatePages = candidates
+        .map((c) => c.pageNumber)
+        .filter((n): n is number => typeof n === 'number' && n >= 1);
+      if (candidatePages.length > 0) {
+        const photosByPage = await extractPdfPhotosForPages(
+          file.storagePath,
+          fileId,
+          candidatePages,
+        );
+        const assigned = assignPhotosToItems(candidates, photosByPage, fileId);
+        itemsWithPhotos = classifiedItems.map((item, idx) => ({
+          ...item,
+          extractedPhotos: assigned[idx] ?? [],
+        }));
+      }
+    }
 
     await prisma.sourceFile.update({
       where: { id: fileId },
       data: {
         extractionStatus: 'done',
-        extractedItemCount: items.length,
+        extractedItemCount: itemsWithPhotos.length,
       },
     });
 
+    const totalExtractedPhotos = itemsWithPhotos.reduce(
+      (sum, item) => sum + item.extractedPhotos.length,
+      0,
+    );
     console.log(
-      `[Extract] ${file.originalName}: ${items.length} local items (${strategy}${ocrUsed ? ', OCR' : ''})`,
+      `[Extract] ${file.originalName}: ${itemsWithPhotos.length} local items (${strategy}${ocrUsed ? ', OCR' : ''}${totalExtractedPhotos > 0 ? `, ${totalExtractedPhotos} photos` : ''})`,
     );
 
     res.json({
       fileId,
       fileName: file.originalName,
-      itemCount: items.length,
-      items,
+      itemCount: itemsWithPhotos.length,
+      items: itemsWithPhotos,
       engine: 'local-rules',
       strategy,
       autoFallback: false,

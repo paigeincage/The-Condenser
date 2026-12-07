@@ -1,5 +1,59 @@
 import { jsPDF } from 'jspdf';
+import { apiBlob } from '../api/client';
 import type { PunchItem } from '../types';
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Failed to encode photo'));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read photo'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Fetch authenticated item photos as base64 data URLs so exported PDFs and
+ * print views automatically include every attached report and field photo.
+ */
+export async function loadItemPhotoDataUrls(
+  items: PunchItem[],
+  maxPerItem = 4,
+): Promise<Record<string, string[]>> {
+  const result: Record<string, string[]> = {};
+  const tasks: Array<{ itemId: string; url: string }> = [];
+
+  for (const item of items) {
+    if (!item.photos?.length) continue;
+    for (const photo of item.photos.slice(0, maxPerItem)) {
+      if (photo.contentUrl) {
+        tasks.push({ itemId: item.id, url: photo.contentUrl });
+      }
+    }
+  }
+
+  const CONCURRENCY = 6;
+  for (let i = 0; i < tasks.length; i += CONCURRENCY) {
+    const batch = tasks.slice(i, i + CONCURRENCY);
+    await Promise.all(
+      batch.map(async ({ itemId, url }) => {
+        try {
+          const blob = await apiBlob(url);
+          const dataUrl = await blobToDataUrl(blob);
+          const list = result[itemId] ?? [];
+          list.push(dataUrl);
+          result[itemId] = list;
+        } catch {
+          // Skip unreadable photo gracefully so export still succeeds
+        }
+      }),
+    );
+  }
+
+  return result;
+}
 
 export interface PdfReportOptions {
   siteAddress: string;
@@ -209,18 +263,20 @@ export function buildPunchListPdfDoc(options: PdfReportOptions): { doc: jsPDF; f
 
       if (photos.length > 0) {
         let px = margin + 12;
-        const thumbW = 86;
-        const thumbH = 64;
+        const thumbW = 92;
+        const thumbH = 68;
         for (const dataUrl of photos.slice(0, 4)) {
           try {
             const fmt = dataUrl.includes('image/png') ? 'PNG' : 'JPEG';
+            doc.setDrawColor(218, 222, 230);
+            doc.rect(px - 1, y + 1, thumbW + 2, thumbH + 2, 'S');
             doc.addImage(dataUrl, fmt, px, y + 2, thumbW, thumbH);
-            px += thumbW + 8;
+            px += thumbW + 10;
           } catch {
             // Skip unreadable image formats gracefully
           }
         }
-        y += thumbH + 10;
+        y += thumbH + 12;
       }
 
       doc.setDrawColor(232, 235, 240);

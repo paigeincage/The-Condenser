@@ -1,7 +1,43 @@
-import { useState } from 'react';
-import { Check, Copy, Download, Mail, Layers } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, Copy, Download, Mail, Layers, MapPin, Image as ImageIcon } from 'lucide-react';
+import { apiBlob } from '../../api/client';
 import { recordTradeFeedback } from '../../api/files';
 import type { ExtractedItem } from '../../types';
+
+function ExtractedPhotoThumb({ url, alt }: { url: string; alt: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+    apiBlob(url)
+      .then((blob) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setSrc(objectUrl);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [url]);
+
+  if (!src) {
+    return (
+      <div className="flex h-14 w-16 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--card-2)] text-[var(--text-3)]">
+        <ImageIcon size={14} />
+      </div>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className="h-14 w-16 rounded-lg border border-[var(--border)] object-cover"
+    />
+  );
+}
 
 const TRADES = [
   'Painting & Touch-Up', 'Trim / Baseboard / Caulk', 'Stairs / Flooring', 'Plumbing',
@@ -334,7 +370,8 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
                           </span>
                         )}
                         {item.location && (
-                          <span className="font-mono text-[0.625rem] text-[var(--text-2)]">
+                          <span className="inline-flex items-center gap-1 font-mono text-[0.625rem] text-[var(--text-2)]">
+                            <MapPin size={10} className="shrink-0" />
                             {item.location}
                           </span>
                         )}
@@ -376,6 +413,18 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
                           !
                         </button>
                       </div>
+
+                      {item.extractedPhotos && item.extractedPhotos.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {item.extractedPhotos.slice(0, 3).map((photo) => (
+                            <ExtractedPhotoThumb
+                              key={photo.name}
+                              url={photo.url}
+                              alt={`Report photo for ${item.text}`}
+                            />
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

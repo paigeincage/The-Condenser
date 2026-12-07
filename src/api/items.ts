@@ -35,6 +35,7 @@ export function createItemsBulk(
     assignee?: string;
     dueDate?: string | null;
     notes?: string;
+    extractedPhotoNames?: string[];
   }[],
 ) {
   return api<{ count: number }>('/api/items/bulk', {

@@ -13,6 +13,7 @@ import {
   uploadSourceFiles,
 } from '../middleware/upload.js';
 import { removeUploadedFile } from '../middleware/walk-photo-upload.js';
+import { resolveExtractedPhotoPath } from '../services/pdf-images.js';
 
 export const filesRouter = Router();
 
@@ -273,6 +274,30 @@ filesRouter.post('/upload', uploadSourceFiles, async (req, res) => {
   );
 
   res.json({ files: records });
+});
+
+// Serve an embedded photo extracted from a source PDF (tenant-scoped)
+filesRouter.get('/:fileId/extracted-photos/:photoName', async (req, res) => {
+  const ctx = await getUserOrgContext(req.user!.userId);
+  const file = await prisma.sourceFile.findFirst({
+    where: { id: req.params.fileId, project: tenantScopeWhere(ctx) },
+    select: { id: true },
+  });
+  if (!file) {
+    res.status(404).json({ error: 'File not found' });
+    return;
+  }
+
+  const photoPath = resolveExtractedPhotoPath(file.id, req.params.photoName);
+  if (!photoPath || !fs.existsSync(photoPath)) {
+    res.status(404).json({ error: 'Extracted photo not found' });
+    return;
+  }
+
+  const mimeType = photoPath.toLowerCase().endsWith('.jpg') ? 'image/jpeg' : 'image/png';
+  res.setHeader('Content-Type', mimeType);
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.sendFile(photoPath);
 });
 
 // Download / serve a file (only if it belongs to one of the tenant's sites)
