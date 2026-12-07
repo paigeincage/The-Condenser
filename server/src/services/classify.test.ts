@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyByKeyword,
+  classifyBySection,
   detectPriority,
   normalizeClassificationText,
 } from './classify';
@@ -21,6 +22,17 @@ describe('deterministic trade classification', () => {
     expect(classifyByKeyword('Repair cracked grout beside the cabinet')?.trade).toBe('Stairs / Flooring');
     expect(classifyByKeyword('Grounding is missing near the water heater')?.trade).toBe('Electrical');
     expect(classifyByKeyword('Cracked shower glass')?.trade).toBe('Mirrors / Shower Glass');
+  });
+
+  it('handles plural stems, expanded residential terms, and section fallbacks without AI', () => {
+    expect(classifyByKeyword('Baseboards — Repair')?.trade).toBe('Trim / Baseboard / Caulk');
+    expect(classifyByKeyword('Damage to Cabinets')?.trade).toBe('Cabinets / Countertops');
+    expect(classifyByKeyword('Missing bulbs')?.trade).toBe('Electrical');
+    expect(classifyByKeyword('Fire ants')?.trade).toBe('Pest Control');
+    expect(classifyByKeyword('Heads spraying on fence')?.trade).toBe('Landscaping / Irrigation');
+    expect(classifyBySection('Branch Circuits, Connected Devices, and Fixtures')).toBe('Electrical');
+    expect(classifyBySection('Drains, Wastes, and Vents')).toBe('Plumbing');
+    expect(classifyBySection('Landscape Irrigation (Sprinkler) Systems')).toBe('Landscaping / Irrigation');
   });
 
   it('leaves unknown or exactly ambiguous evidence unclassified', () => {

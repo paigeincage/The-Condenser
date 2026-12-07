@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { PDFParse } from 'pdf-parse';
 import { createWorker, OEM, PSM, type Worker } from 'tesseract.js';
 
-export const MAX_OCR_PDF_PAGES = 8;
+export const MAX_OCR_PDF_PAGES = 25;
 export const OCR_PDF_RENDER_WIDTH = 1_600;
 
 export type LocalOcrErrorCode =

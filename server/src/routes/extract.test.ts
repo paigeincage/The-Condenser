@@ -3,7 +3,9 @@ import {
   shouldAutoFallbackToAi,
   shouldKeepNativeItemsOnOcrError,
   shouldOcrSparsePdfPages,
+  stripHtmlToText,
 } from './extract';
+import { extractLocalTextCandidates } from '../services/local-document-extract';
 import type { LocalExtractionResult } from '../services/local-document-extract';
 
 function result(strategy: LocalExtractionResult['strategy']): LocalExtractionResult {
@@ -32,5 +34,26 @@ describe('PDF extraction routing', () => {
   it('keeps native PDF items if sparse-page OCR fails on photo-only pages', () => {
     expect(shouldKeepNativeItemsOnOcrError(12)).toBe(true);
     expect(shouldKeepNativeItemsOnOcrError(0)).toBe(false);
+  });
+
+  it('strips saved HTML web reports into extractable inspection findings locally', () => {
+    const html = `
+      <html><head><style>.x{color:red}</style></head><body>
+        <h1>Spectora Inspection Report</h1>
+        <h2>Report Summary</h2>
+        <h3>Kitchen</h3>
+        <ul>
+          <li>Under-sink drain trap is leaking</li>
+          <li>Dishwasher functioned as intended</li>
+        </ul>
+      </body></html>
+    `;
+    const plain = stripHtmlToText(html);
+    const extracted = extractLocalTextCandidates(plain);
+    expect(extracted.items).toHaveLength(1);
+    expect(extracted.items[0]).toMatchObject({
+      text: 'Under-sink drain trap is leaking',
+      location: 'Kitchen',
+    });
   });
 });

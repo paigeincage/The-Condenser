@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, Copy, Download, Mail } from 'lucide-react';
+import { Check, Copy, Download, Mail, Layers } from 'lucide-react';
+import { recordTradeFeedback } from '../../api/files';
 import type { ExtractedItem } from '../../types';
 
 const TRADES = [
@@ -10,6 +11,20 @@ const TRADES = [
   'Masonry / Stone', 'Mirrors / Shower Glass', 'Stucco / Plastering', 'Fencing',
   'Pest Control', 'Uncategorized',
 ];
+
+type GroupByMode = 'trade' | 'location' | 'priority';
+
+const PRIORITY_LABELS: Record<ExtractedItem['priority'], string> = {
+  hot: 'Hot / Urgent',
+  elevated: 'Elevated',
+  normal: 'Normal',
+};
+
+const PRIORITY_RANK: Record<ExtractedItem['priority'], number> = {
+  hot: 0,
+  elevated: 1,
+  normal: 2,
+};
 
 interface ReviewItem extends ExtractedItem {
   selected: boolean;
@@ -26,7 +41,9 @@ interface ExtractionReviewProps {
 
 export function ExtractionReview({ items, onItemsChange, onCommit, loading }: ExtractionReviewProps) {
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [activeTrade, setActiveTrade] = useState('all');
+  const [groupBy, setGroupBy] = useState<GroupByMode>('trade');
+  const [activeGroup, setActiveGroup] = useState('all');
+  const [bulkTrade, setBulkTrade] = useState<string>('Trim / Baseboard / Caulk');
 
   const toggleSelect = (index: number) => {
     onItemsChange(items.map((item, i) => (i === index ? { ...item, selected: !item.selected } : item)));
@@ -38,28 +55,62 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
   };
 
   const updateItem = (index: number, updates: Partial<ReviewItem>) => {
+    const previous = items[index];
+    if (previous && updates.trade && updates.trade !== previous.trade) {
+      void recordTradeFeedback(previous.text, previous.trade, updates.trade).catch(() => {});
+    }
     onItemsChange(items.map((item, i) => (i === index ? Object.assign({}, item, updates) : item)));
   };
 
-  const selectedCount = items.filter((i) => i.selected).length;
+  const applyBulkTrade = (onlyUncategorized: boolean) => {
+    const updated = items.map((item) => {
+      const matches = onlyUncategorized
+        ? (item.trade || 'Uncategorized') === 'Uncategorized'
+        : item.selected;
+      if (!matches || item.trade === bulkTrade) return item;
+      void recordTradeFeedback(item.text, item.trade || 'Uncategorized', bulkTrade).catch(() => {});
+      return { ...item, trade: bulkTrade };
+    });
+    onItemsChange(updated);
+  };
 
-  const byTrade = items.reduce<Record<string, { items: ReviewItem[]; indices: number[] }>>(
+  const selectedCount = items.filter((i) => i.selected).length;
+  const uncategorizedCount = items.filter((i) => (i.trade || 'Uncategorized') === 'Uncategorized').length;
+
+  const groupKeyFor = (item: ReviewItem): string => {
+    if (groupBy === 'location') return item.location?.trim() || 'Unspecified Area';
+    if (groupBy === 'priority') return PRIORITY_LABELS[item.priority] || 'Normal';
+    return item.trade || 'Uncategorized';
+  };
+
+  const grouped = items.reduce<Record<string, { items: ReviewItem[]; indices: number[] }>>(
     (acc, item, i) => {
-      const trade = item.trade || 'Uncategorized';
-      if (!acc[trade]) acc[trade] = { items: [], indices: [] };
-      acc[trade].items.push(item);
-      acc[trade].indices.push(i);
+      const key = groupKeyFor(item);
+      if (!acc[key]) acc[key] = { items: [], indices: [] };
+      acc[key].items.push(item);
+      acc[key].indices.push(i);
       return acc;
     },
-    {}
+    {},
   );
-  const tradeEntries = Object.entries(byTrade);
-  const effectiveActiveTrade =
-    activeTrade === 'all' || byTrade[activeTrade] ? activeTrade : 'all';
-  const visibleTradeEntries =
-    effectiveActiveTrade === 'all'
-      ? tradeEntries
-      : tradeEntries.filter(([trade]) => trade === effectiveActiveTrade);
+
+  const groupEntries = Object.entries(grouped).sort(([a], [b]) => {
+    if (groupBy === 'priority') {
+      const rankA = PRIORITY_RANK[(a.startsWith('Hot') ? 'hot' : a.startsWith('Elevated') ? 'elevated' : 'normal')];
+      const rankB = PRIORITY_RANK[(b.startsWith('Hot') ? 'hot' : b.startsWith('Elevated') ? 'elevated' : 'normal')];
+      return rankA - rankB;
+    }
+    if (a === 'Uncategorized') return 1;
+    if (b === 'Uncategorized') return -1;
+    return a.localeCompare(b);
+  });
+
+  const effectiveActiveGroup =
+    activeGroup === 'all' || grouped[activeGroup] ? activeGroup : 'all';
+  const visibleGroupEntries =
+    effectiveActiveGroup === 'all'
+      ? groupEntries
+      : groupEntries.filter(([key]) => key === effectiveActiveGroup);
 
   const copyList = () => {
     const selected = items.filter((i) => i.selected);
@@ -103,16 +154,73 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
           </p>
         </div>
       ) : (
-        <div className="app-card flex items-center justify-between !p-3.5">
-          <button
-            onClick={toggleAll}
-            className="min-h-11 rounded-lg px-2 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-tint)]"
-          >
-            {items.every((i) => i.selected) ? 'Deselect all' : 'Select all'}
-          </button>
-          <span className="font-mono text-xs tabular-nums text-[var(--text-2)]">
-            {selectedCount}/{items.length} selected
-          </span>
+        <div className="app-card space-y-3 !p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              onClick={toggleAll}
+              className="min-h-10 rounded-lg px-2 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--accent-tint)]"
+            >
+              {items.every((i) => i.selected) ? 'Deselect all' : 'Select all'}
+            </button>
+
+            <div className="flex items-center gap-1.5" role="group" aria-label="Group extracted items by">
+              <Layers size={13} className="text-[var(--text-3)]" />
+              {(['trade', 'location', 'priority'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => {
+                    setGroupBy(mode);
+                    setActiveGroup('all');
+                  }}
+                  aria-pressed={groupBy === mode}
+                  className={`min-h-8 rounded-lg border px-2.5 text-[11px] font-semibold capitalize ${
+                    groupBy === mode
+                      ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                      : 'border-[var(--border)] bg-[var(--card-2)] text-[var(--text-2)]'
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+
+            <span className="font-mono text-xs tabular-nums text-[var(--text-2)]">
+              {selectedCount}/{items.length} selected
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-2.5">
+            <select
+              aria-label="Bulk assign trade"
+              value={bulkTrade}
+              onChange={(e) => setBulkTrade(e.target.value)}
+              className="min-h-9 flex-1 min-w-[160px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-xs text-[var(--text)] outline-none focus:border-[var(--accent)]"
+            >
+              {TRADES.filter((t) => t !== 'Uncategorized').map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => applyBulkTrade(false)}
+              disabled={selectedCount === 0}
+              className="app-btn-ghost !min-h-9 px-3 text-xs disabled:opacity-40"
+            >
+              Assign to selected ({selectedCount})
+            </button>
+            {uncategorizedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => applyBulkTrade(true)}
+                className="app-btn-ghost !min-h-9 px-3 text-xs text-[var(--accent)]"
+              >
+                Assign uncategorized ({uncategorizedCount})
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -120,43 +228,43 @@ export function ExtractionReview({ items, onItemsChange, onCommit, loading }: Ex
         <div
           className="flex gap-2 overflow-x-auto pb-1"
           role="group"
-          aria-label="Filter extracted items by trade"
+          aria-label={`Filter extracted items by ${groupBy}`}
         >
           <button
             type="button"
-            onClick={() => setActiveTrade('all')}
-            aria-pressed={effectiveActiveTrade === 'all'}
+            onClick={() => setActiveGroup('all')}
+            aria-pressed={effectiveActiveGroup === 'all'}
             className={`min-h-10 shrink-0 rounded-full border px-3.5 text-xs font-semibold ${
-              effectiveActiveTrade === 'all'
+              effectiveActiveGroup === 'all'
                 ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
                 : 'border-[var(--border)] bg-[var(--card)] text-[var(--text-2)]'
             }`}
           >
             All {items.length}
           </button>
-          {tradeEntries.map(([trade, group]) => (
+          {groupEntries.map(([label, group]) => (
             <button
-              key={trade}
+              key={label}
               type="button"
-              onClick={() => setActiveTrade(trade)}
-              aria-pressed={effectiveActiveTrade === trade}
+              onClick={() => setActiveGroup(label)}
+              aria-pressed={effectiveActiveGroup === label}
               className={`min-h-10 shrink-0 rounded-full border px-3.5 text-xs font-semibold ${
-                effectiveActiveTrade === trade
+                effectiveActiveGroup === label
                   ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
                   : 'border-[var(--border)] bg-[var(--card)] text-[var(--text-2)]'
               }`}
             >
-              {trade} {group.items.length}
+              {label} {group.items.length}
             </button>
           ))}
         </div>
       )}
 
-      {visibleTradeEntries.map(([trade, group]) => (
-        <div key={trade} className="app-card !p-0 overflow-hidden">
+      {visibleGroupEntries.map(([label, group]) => (
+        <div key={label} className="app-card !p-0 overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
             <span className="text-sm font-bold text-[var(--text)]">
-              {trade}
+              {label}
             </span>
             <span className="rounded-md bg-[var(--card-2)] px-2 py-1 font-mono text-[0.625rem] tabular-nums text-[var(--text-2)]">
               {group.items.length}

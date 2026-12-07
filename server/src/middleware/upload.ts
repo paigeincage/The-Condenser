@@ -12,19 +12,23 @@ const UPLOADS_DIR = path.resolve(
   process.env.UPLOADS_DIR || path.join(__dirname, '../../uploads'),
 );
 
-export const MAX_SOURCE_FILE_BYTES = 64 * 1024 * 1024;
-export const MAX_SOURCE_FILES = 20;
-// Busboy emits its size-limit event when bytes equal the configured value.
-// Add one byte so a file exactly at our advertised maximum remains valid.
+// Single-request multipart fallback limit; files larger than CHUNK_SIZE_BYTES are
+// uploaded automatically in 8 MB chunks via /api/files/upload/init|chunk|complete
+// so users have no practical file-size or batch-count limit.
+export const MAX_SOURCE_FILE_BYTES = 100 * 1024 * 1024;
+export const MAX_SOURCE_FILES = 100;
+export const CHUNK_UPLOAD_MAX_BYTES = 16 * 1024 * 1024;
 const SOURCE_FILE_PARSER_LIMIT = MAX_SOURCE_FILE_BYTES + 1;
 
-const ALLOWED_EXTENSIONS = new Set([
+export const ALLOWED_EXTENSIONS = new Set([
   '.pdf',
   '.docx',
   '.xlsx',
   '.xlsm',
   '.csv',
   '.txt',
+  '.html',
+  '.htm',
   '.zip',
   '.png',
   '.jpg',
@@ -33,6 +37,11 @@ const ALLOWED_EXTENSIONS = new Set([
   '.heic',
   '.heif',
 ]);
+
+export function isAllowedExtension(fileName: string): boolean {
+  const ext = path.extname(fileName).toLowerCase();
+  return !ext || ALLOWED_EXTENSIONS.has(ext);
+}
 
 export function sanitizeDirName(name: string): string {
   const cleaned = name
@@ -45,7 +54,7 @@ export function sanitizeDirName(name: string): string {
   return cleaned || 'unknown';
 }
 
-function resolveSafeUploadDir(folder: string, userId?: string): string {
+export function resolveSafeUploadDir(folder: string, userId?: string): string {
   const segments = [UPLOADS_DIR];
   if (userId) segments.push(sanitizeDirName(userId));
   if (folder) segments.push(sanitizeDirName(folder));
@@ -57,6 +66,16 @@ function resolveSafeUploadDir(folder: string, userId?: string): string {
   return target;
 }
 
+export function buildSafeFileName(originalName: string): string {
+  const ext = path.extname(originalName).toLowerCase().replace(/[^a-z0-9.]/g, '');
+  const base = path
+    .basename(originalName, path.extname(originalName))
+    .replace(/[<>:"/\\|?*\0]/g, '-')
+    .replace(/\.\./g, '')
+    .slice(0, 80) || 'upload';
+  return `${base}_${randomUUID().slice(0, 8)}${ext}`;
+}
+
 const storage = multer.diskStorage({
   destination(req, _file, cb) {
     const projectFolder = typeof req.body?.projectFolder === 'string' ? req.body.projectFolder : '';
@@ -66,13 +85,7 @@ const storage = multer.diskStorage({
     cb(null, dir);
   },
   filename(_req, file, cb) {
-    const ext = path.extname(file.originalname).toLowerCase().replace(/[^a-z0-9.]/g, '');
-    const base = path
-      .basename(file.originalname, path.extname(file.originalname))
-      .replace(/[<>:"/\\|?*\0]/g, '-')
-      .replace(/\.\./g, '')
-      .slice(0, 80) || 'upload';
-    cb(null, `${base}_${randomUUID().slice(0, 8)}${ext}`);
+    cb(null, buildSafeFileName(file.originalname));
   },
 });
 
@@ -85,10 +98,18 @@ export const upload = multer({
   fileFilter(_req, file, cb) {
     const ext = path.extname(file.originalname).toLowerCase();
     if (ext && !ALLOWED_EXTENSIONS.has(ext)) {
-      cb(new Error(`Unsupported file type (${ext}). Supported: PDF, DOCX, XLSX, CSV, TXT, ZIP, and images.`));
+      cb(new Error(`Unsupported file type (${ext}). Supported: PDF, DOCX, XLSX, CSV, TXT, HTML, ZIP, and images.`));
       return;
     }
     cb(null, true);
+  },
+});
+
+export const uploadChunk = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: CHUNK_UPLOAD_MAX_BYTES,
+    files: 1,
   },
 });
 
@@ -109,7 +130,7 @@ export function mapSourceUploadError(error: unknown): UploadErrorResponse | null
     return {
       status: 413,
       body: {
-        error: 'Each file must be 64 MB or smaller.',
+        error: 'Single-request upload limit exceeded. Use chunked upload for large files.',
         code: 'FILE_TOO_LARGE',
         maxBytes: MAX_SOURCE_FILE_BYTES,
       },
@@ -120,7 +141,7 @@ export function mapSourceUploadError(error: unknown): UploadErrorResponse | null
     return {
       status: 400,
       body: {
-        error: `You can upload up to ${MAX_SOURCE_FILES} files at a time.`,
+        error: `You can upload up to ${MAX_SOURCE_FILES} files per single request.`,
         code: 'TOO_MANY_FILES',
         maxFiles: MAX_SOURCE_FILES,
       },

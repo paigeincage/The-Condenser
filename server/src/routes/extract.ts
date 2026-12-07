@@ -12,6 +12,7 @@ import path from 'node:path';
 import { prisma } from '../lib/prisma.js';
 import { getUserOrgContext, tenantScopeWhere } from '../lib/org-access.js';
 import { extractPdfText, type PdfContent } from '../services/pdf-text.js';
+import { classifyBySection } from '../services/classify.js';
 import { classifyTextItems } from '../services/text-classify.js';
 import { readSpreadsheetTables } from '../services/spreadsheet.js';
 import {
@@ -42,7 +43,7 @@ async function getFeedbackExamples(userId: string): Promise<FeedbackExample[]> {
   const feedback = await prisma.classificationFeedback.findMany({
     where: { userId },
     orderBy: { createdAt: 'desc' },
-    take: 20,
+    take: 200,
   });
   return feedback.map((entry) => ({
     text: entry.originalText,
@@ -87,14 +88,16 @@ async function classifyCandidates(
   return candidates.map((candidate, index) => {
     const directResult = direct[index]!;
     const contextualResult = contextual[index]!;
-    const fallbackTrade =
-      directResult.trade === 'Uncategorized'
-        ? contextualResult.trade
-        : directResult.trade;
+    const resolvedTrade =
+      directResult.trade !== 'Uncategorized'
+        ? directResult.trade
+        : contextualResult.trade !== 'Uncategorized'
+          ? contextualResult.trade
+          : (classifyBySection(candidate.location) ?? 'Uncategorized');
 
     return {
       text: candidate.text,
-      trade: candidate.explicitTrade ?? fallbackTrade,
+      trade: candidate.explicitTrade ?? resolvedTrade,
       priority: strongestPriority(
         directResult.priority,
         contextualResult.priority,
@@ -160,6 +163,24 @@ export function shouldKeepNativeItemsOnOcrError(nativeItemCount: number): boolea
   return nativeItemCount > 0;
 }
 
+/** Convert saved HTML web reports (e.g. Spectora / HomeGauge web exports) into structured plain text. */
+export function stripHtmlToText(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, '\n')
+    .replace(/<style[\s\S]*?<\/style>/gi, '\n')
+    .replace(/<(?:br|\/p|\/div|\/li|\/tr|\/h[1-6]|\/section|\/article|\/td|\/th)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 async function extractZipArchive(
   zipPath: string,
 ): Promise<{ candidates: LocalTextCandidate[]; ocrUsed: boolean; fallbackText: string }> {
@@ -179,9 +200,9 @@ async function extractZipArchive(
         !path.basename(entry.name).startsWith('._'),
     );
 
-    for (const entry of entries.slice(0, 25)) {
+    for (const entry of entries.slice(0, 100)) {
       const ext = path.extname(entry.name).toLowerCase();
-      if (!['.pdf', '.docx', '.xlsx', '.xlsm', '.csv', '.txt', '.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
+      if (!['.pdf', '.docx', '.xlsx', '.xlsm', '.csv', '.txt', '.html', '.htm', '.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
         continue;
       }
 
@@ -212,8 +233,9 @@ async function extractZipArchive(
             const tableText = await readSpreadsheetAsText(innerPath);
             if (tableText.trim().length > 20) fallbackChunks.push(`--- ${entry.name} ---\n${tableText}`);
           }
-        } else if (ext === '.txt') {
-          const txt = buf.toString('utf-8');
+        } else if (ext === '.txt' || ext === '.html' || ext === '.htm') {
+          const raw = buf.toString('utf-8');
+          const txt = ext === '.txt' ? raw : stripHtmlToText(raw);
           const local = extractLocalTextCandidates(txt);
           if (local.items.length > 0) allCandidates.push(...local.items);
           else if (txt.trim().length > 20) fallbackChunks.push(`--- ${entry.name} ---\n${txt}`);
@@ -249,8 +271,9 @@ async function runAiExtraction(params: {
 
   if (mime === 'application/pdf' || extension === '.pdf') {
     const resolvedPdf = pdfContent ?? (await extractPdfText(storagePath).catch(() => null));
-    if (resolvedPdf?.text && resolvedPdf.text.trim().length > 200) {
-      return extractFromText(resolvedPdf.text, feedback);
+    if (resolvedPdf?.hasRichText && resolvedPdf.text.trim().length > 200) {
+      const textItems = await extractFromText(resolvedPdf.text, feedback);
+      if (textItems.length > 0) return textItems;
     }
     const sizeBytes = fs.statSync(storagePath).size;
     if (sizeBytes > MAX_AI_PDF_BYTES) {
@@ -294,6 +317,11 @@ async function runAiExtraction(params: {
   if (mime === 'application/zip' || extension === '.zip') {
     const text = zipFallbackText ?? (await extractZipArchive(storagePath)).fallbackText;
     return text.trim() ? extractFromText(text, feedback) : [];
+  }
+
+  if (mime === 'text/html' || extension === '.html' || extension === '.htm') {
+    const htmlText = stripHtmlToText(fs.readFileSync(storagePath, 'utf-8'));
+    return htmlText.trim() ? extractFromText(htmlText, feedback) : [];
   }
 
   const text = fs.readFileSync(storagePath, 'utf-8');
@@ -488,6 +516,11 @@ extractRouter.post('/:fileId', async (req, res) => {
     } else if (mime === 'text/plain' || extension === '.txt') {
       const text = fs.readFileSync(file.storagePath, 'utf-8');
       const localResult = extractLocalTextCandidates(text);
+      candidates = localResult.items;
+      strategy = localResult.strategy;
+    } else if (mime === 'text/html' || extension === '.html' || extension === '.htm') {
+      const htmlText = stripHtmlToText(fs.readFileSync(file.storagePath, 'utf-8'));
+      const localResult = extractLocalTextCandidates(htmlText);
       candidates = localResult.items;
       strategy = localResult.strategy;
     } else {

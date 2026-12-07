@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { TopBar } from '../components/layout/TopBar';
+import { useExtractionPreference } from '../hooks/useExtractionPreference';
 import { useProfile, saveProfile } from '../hooks/useProfile';
 import { useAuth } from '../stores/auth';
 
@@ -80,6 +81,7 @@ export function Settings() {
   const clearAuth = useAuth((state) => state.clearAuth);
   const authUser = useAuth((state) => state.user);
   const profile = useProfile();
+  const { preference, setPreference } = useExtractionPreference();
 
   const handleLogout = async () => {
     await clearAuth();
@@ -228,6 +230,40 @@ export function Settings() {
                     }`}
                   >
                     {channel}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex min-h-[72px] flex-wrap items-center gap-3 border-t border-[var(--border)] px-4 py-3.5">
+              <div className="min-w-0 flex-1 basis-full sm:min-w-[12rem] sm:basis-auto">
+                <div className="text-[0.90625rem] font-semibold text-[var(--text)]">
+                  Report sorting
+                </div>
+                <div className="text-xs leading-5 text-[var(--text-2)]">
+                  Always runs local rules first; toggle AI safety net for unrecognized layouts
+                </div>
+              </div>
+              <div
+                className="flex w-full flex-wrap overflow-hidden rounded-[9px] border border-[var(--border)] sm:w-auto"
+                role="group"
+                aria-label="Report sorting mode"
+              >
+                {([
+                  ['local-only', 'Local only'],
+                  ['local-auto-ai', 'Local + AI'],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setPreference(value)}
+                    aria-pressed={preference === value}
+                    className={`h-9 flex-1 border-l border-[var(--border)] px-3 text-xs font-semibold first:border-l-0 sm:flex-none ${
+                      preference === value
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'bg-[var(--card)] text-[var(--text-2)] hover:bg-[var(--card-2)]'
+                    }`}
+                  >
+                    {label}
                   </button>
                 ))}
               </div>

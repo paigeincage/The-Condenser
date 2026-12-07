@@ -15,8 +15,20 @@ describe('local text classification', () => {
     });
     expect(results[1]).toMatchObject({
       text: 'Fix garage doors',
-      trade: 'Uncategorized',
-      method: 'unmatched',
+      trade: 'Garage Door',
+      method: 'keyword',
+    });
+  });
+
+  it('learns from prior user corrections for otherwise-uncategorized items via local phrase similarity', async () => {
+    const results = await classifyTextItems(
+      ['Pergola ledger brackets loose'],
+      [{ text: 'Loose pergola ledger bracket observed', correctedTrade: 'Framing / Siding' }],
+    );
+
+    expect(results[0]).toMatchObject({
+      trade: 'Framing / Siding',
+      method: 'feedback',
     });
   });
 

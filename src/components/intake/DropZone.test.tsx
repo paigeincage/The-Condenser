@@ -3,11 +3,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DropZone } from './DropZone';
-import {
-  MAX_SOURCE_FILE_BYTES,
-  MAX_SOURCE_FILES,
-  selectSourceFiles,
-} from './sourceFileValidation';
+import { selectSourceFiles } from './sourceFileValidation';
 
 afterEach(cleanup);
 
@@ -18,51 +14,51 @@ function sizedFile(name: string, size: number, type = 'application/pdf'): File {
 }
 
 describe('source file selection', () => {
-  it('accepts the reported 56.2 MB PDF and the 64 MB boundary', () => {
-    const reportedPdf = sizedFile('605 Maries - confirmation.pdf', 58_915_448);
-    const boundaryPdf = sizedFile('boundary.pdf', MAX_SOURCE_FILE_BYTES);
+  it('accepts very large PDFs, HTML web reports, and ZIP bundles with no size ceiling', () => {
+    const hugePdf = sizedFile('massive-report.pdf', 250 * 1024 * 1024);
+    const htmlReport = sizedFile('spectora-report.html', 120_000, 'text/html');
+    const zipBundle = sizedFile('inspection-pack.zip', 80 * 1024 * 1024, 'application/zip');
 
-    expect(selectSourceFiles([], [reportedPdf, boundaryPdf])).toEqual({
-      accepted: [reportedPdf, boundaryPdf],
+    expect(selectSourceFiles([], [hugePdf, htmlReport, zipBundle])).toEqual({
+      accepted: [hugePdf, htmlReport, zipBundle],
       error: null,
     });
   });
 
-  it('rejects a file one byte over the limit with a useful message', () => {
-    const oversized = sizedFile('oversized.pdf', MAX_SOURCE_FILE_BYTES + 1);
+  it('accepts unlimited batch sizes without dropping files', () => {
+    const existing = Array.from({ length: 25 }, (_, i) => sizedFile(`existing-${i}.pdf`, 1_024));
+    const incoming = Array.from({ length: 15 }, (_, i) => sizedFile(`incoming-${i}.pdf`, 1_024));
 
-    expect(selectSourceFiles([], [oversized])).toEqual({
-      accepted: [],
-      error: 'oversized.pdf is larger than 64 MB. Choose a smaller file.',
+    const result = selectSourceFiles(existing, incoming);
+    expect(result.accepted).toHaveLength(15);
+    expect(result.error).toBeNull();
+  });
+
+  it('rejects unsupported file types with a clear validation message', () => {
+    const valid = sizedFile('report.pdf', 2_048);
+    const invalid = sizedFile('installer.exe', 2_048, 'application/octet-stream');
+
+    expect(selectSourceFiles([], [valid, invalid])).toEqual({
+      accepted: [valid],
+      error: 'installer.exe is not a supported file type.',
     });
   });
 
-  it('retains valid files while enforcing the batch limit', () => {
-    const existing = Array.from(
-      { length: MAX_SOURCE_FILES - 1 },
-      (_, index) => sizedFile(`existing-${index}.pdf`, 1),
-    );
-    const accepted = sizedFile('accepted.pdf', 1);
-    const overflow = sizedFile('overflow.pdf', 1);
-
-    expect(selectSourceFiles(existing, [accepted, overflow])).toEqual({
-      accepted: [accepted],
-      error: `You can upload up to ${MAX_SOURCE_FILES} files at a time.`,
-    });
-  });
-
-  it('shows client-side validation feedback and advertises the limits', () => {
+  it('shows client-side validation feedback and advertises unlimited local-first uploads', () => {
     const onFilesChange = vi.fn();
     const { container } = render(<DropZone files={[]} onFilesChange={onFilesChange} />);
     const input = container.querySelector('input[type="file"]');
     if (!(input instanceof HTMLInputElement)) throw new Error('File input not found');
 
+    expect(input.accept).toContain('.zip');
+    expect(input.accept).toContain('.html');
+
     fireEvent.change(input, {
-      target: { files: [sizedFile('too-large.pdf', MAX_SOURCE_FILE_BYTES + 1)] },
+      target: { files: [sizedFile('malware.exe', 1_024, 'application/octet-stream')] },
     });
 
-    expect(screen.getByRole('alert').textContent).toContain('too-large.pdf is larger than 64 MB');
-    expect(screen.getByText(/64 MB each, 20 files max/)).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('malware.exe is not a supported file type.');
+    expect(screen.getByText(/no file size or batch limit/i)).toBeTruthy();
     expect(onFilesChange).not.toHaveBeenCalled();
   });
 });

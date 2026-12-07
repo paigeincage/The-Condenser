@@ -7,6 +7,7 @@ import { createItemsBulk } from '../api/items';
 import { TopBar } from '../components/layout/TopBar';
 import { DropZone } from '../components/intake/DropZone';
 import { ExtractionReview, type ReviewItem } from '../components/intake/ExtractionReview';
+import { useExtractionPreference } from '../hooks/useExtractionPreference';
 import { useUI } from '../stores/ui';
 import type { SourceFile } from '../types';
 
@@ -14,6 +15,7 @@ export function Intake() {
   const { id: projectId } = useParams<{ id: string }>();
   const nav = useNavigate();
   const addToast = useUI((s) => s.addToast);
+  const { preference, setPreference } = useExtractionPreference();
 
   const [projectAddress, setProjectAddress] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -33,7 +35,7 @@ export function Intake() {
   const [showReview, setShowReview] = useState(false);
   const [committing, setCommitting] = useState(false);
 
-  const runExtraction = async (uploaded: SourceFile[], mode: 'local' | 'ai') => {
+  const runExtraction = async (uploaded: SourceFile[], mode: 'local' | 'local-only' | 'ai') => {
     const allItems: ReviewItem[] = [];
     const failedList: SourceFile[] = [];
     let successfulFiles = 0;
@@ -82,8 +84,17 @@ export function Intake() {
     setExtractProgress('Uploading files...');
 
     try {
-      const { files: uploaded } = await uploadFiles(projectId, files, projectAddress);
-      await runExtraction(uploaded, 'local');
+      const { files: uploaded } = await uploadFiles(
+        projectId,
+        files,
+        projectAddress,
+        (p) => {
+          setExtractProgress(
+            `Uploading ${p.fileIndex + 1}/${p.totalFiles}: ${p.fileName}${p.percent > 0 && p.percent < 100 ? ` (${p.percent}%)` : ''}…`,
+          );
+        },
+      );
+      await runExtraction(uploaded, preference === 'local-only' ? 'local-only' : 'local');
     } catch (err) {
       addToast(`Upload failed: ${err}`, 'error');
     } finally {
@@ -157,6 +168,41 @@ export function Intake() {
             </p>
           </div>
           <DropZone files={files} onFilesChange={setFiles} disabled={extracting} />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-3.5 py-2.5 text-xs">
+            <div className="text-[var(--text-2)]">
+              <span className="font-semibold text-[var(--text)]">Sorting engine:</span>{' '}
+              {preference === 'local-only'
+                ? '100% local rules (never uses AI)'
+                : 'Local rules first (auto AI safety net only if unrecognized)'}
+            </div>
+            <div className="flex overflow-hidden rounded-lg border border-[var(--border)]" role="group" aria-label="Extraction mode">
+              <button
+                type="button"
+                onClick={() => setPreference('local-only')}
+                aria-pressed={preference === 'local-only'}
+                className={`px-2.5 py-1.5 text-[11px] font-semibold ${
+                  preference === 'local-only'
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'bg-[var(--card-2)] text-[var(--text-2)]'
+                }`}
+              >
+                Local only
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreference('local-auto-ai')}
+                aria-pressed={preference === 'local-auto-ai'}
+                className={`border-l border-[var(--border)] px-2.5 py-1.5 text-[11px] font-semibold ${
+                  preference === 'local-auto-ai'
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'bg-[var(--card-2)] text-[var(--text-2)]'
+                }`}
+              >
+                Local + AI backup
+              </button>
+            </div>
+          </div>
           {extracting ? (
             <div className="app-card !p-5">
               <div className="flex items-center gap-4">

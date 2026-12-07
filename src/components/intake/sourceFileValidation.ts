@@ -6,13 +6,13 @@ const ACCEPT_TYPES = new Set([
   'application/x-zip-compressed',
   'text/plain',
   'text/csv',
+  'text/html',
   'image/jpeg',
   'image/png',
   'image/webp',
+  'image/heic',
+  'image/heif',
 ]);
-
-export const MAX_SOURCE_FILE_BYTES = 64 * 1024 * 1024;
-export const MAX_SOURCE_FILES = 20;
 
 interface FileSelectionResult {
   accepted: File[];
@@ -21,44 +21,31 @@ interface FileSelectionResult {
 
 function isAcceptedType(file: File): boolean {
   return ACCEPT_TYPES.has(file.type)
-    || /\.(pdf|docx|xlsx|xlsm|csv|txt|zip|jpe?g|png|webp)$/i.test(file.name);
+    || /\.(pdf|docx|xlsx|xlsm|csv|txt|html?|zip|jpe?g|png|webp|heic|heif)$/i.test(file.name);
 }
 
+/**
+ * Accept any number of files of any size — large files stream automatically in
+ * chunks on upload so there is no artificial size or batch ceiling.
+ */
 export function selectSourceFiles(
-  existing: readonly File[],
+  _existing: readonly File[],
   incoming: readonly File[],
 ): FileSelectionResult {
   const accepted: File[] = [];
-  const oversized: string[] = [];
   const unsupported: string[] = [];
-  let tooMany = false;
 
   for (const file of incoming) {
     if (!isAcceptedType(file)) {
       unsupported.push(file.name);
       continue;
     }
-    if (file.size > MAX_SOURCE_FILE_BYTES) {
-      oversized.push(file.name);
-      continue;
-    }
-    if (existing.length + accepted.length >= MAX_SOURCE_FILES) {
-      tooMany = true;
-      continue;
-    }
     accepted.push(file);
   }
 
-  const messages: string[] = [];
-  if (oversized.length > 0) {
-    messages.push(`${oversized[0]} is larger than 64 MB. Choose a smaller file.`);
-  }
-  if (unsupported.length > 0) {
-    messages.push(`${unsupported[0]} is not a supported file type.`);
-  }
-  if (tooMany) {
-    messages.push(`You can upload up to ${MAX_SOURCE_FILES} files at a time.`);
-  }
+  const error = unsupported.length > 0
+    ? `${unsupported[0]} is not a supported file type.`
+    : null;
 
-  return { accepted, error: messages.length > 0 ? messages.join(' ') : null };
+  return { accepted, error };
 }
