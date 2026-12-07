@@ -18,6 +18,7 @@ export function extractFile(fileId: string, mode: 'local' | 'ai' = 'local') {
     items: ExtractedItem[];
     engine?: string;
     strategy?: string;
+    autoFallback?: boolean;
     ocrUsed?: boolean;
   }>(`/api/extract/${fileId}${qs}`, { method: 'POST' });
 }

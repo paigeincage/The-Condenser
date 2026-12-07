@@ -174,6 +174,144 @@ Primary Bedroom
     expect(result).toEqual({ items: [], strategy: 'none' });
   });
 
+  it('extracts Spectora-style numbered findings with custom severity badges and skips informational items', () => {
+    const text = `
+SUPER INSPECTOR
+2025 TREC REI 7-6 SUPER INSPECTOR*
+Comment Key:
+Significant/Major Concerns
+Marginal Concerns
+Minor Concerns/Maintenance Items/FYI
+I. STRUCTURAL SYSTEMS
+A. Foundations
+1: Corner Pop
+Minor Concerns/Maintenance Items/FYI
+Foundation corner fracture(s) existed.
+E. Walls (Interior and Exterior)
+1: Wall flashing not properly sealed or installed
+Marginal Concerns
+Improper flashing can allow moisture intrusion.
+2: General construction note
+Informational
+Standard wood stick framing observed.
+III. ELECTRICAL SYSTEMS
+A. Service Entrance and Panels
+1: Double-tapped neutral conductor
+Safety Hazard
+Immediate correction by a licensed electrician is recommended.
+`;
+
+    const result = extractLocalTextCandidates(text, { allowGeneric: false });
+    expect(result.strategy).toBe('numbered-deficiencies');
+    expect(result.items).toHaveLength(3);
+    expect(result.items[0]).toMatchObject({
+      text: 'Corner Pop',
+      location: 'Foundations',
+      severity: 'minor',
+    });
+    expect(result.items[1]).toMatchObject({
+      text: 'Wall flashing not properly sealed or installed',
+      location: 'Walls (Interior and Exterior)',
+    });
+    expect(result.items[2]).toMatchObject({
+      text: 'Double-tapped neutral conductor',
+      location: 'Service Entrance and Panels',
+      severity: 'critical',
+    });
+  });
+
+  it('extracts hierarchical Spectora/HomeGauge findings with inline badges and Location overrides', () => {
+    const text = `
+Spectora Inspection Report
+1. Roof
+1.1.1 Damaged roof shingles - Repair / Replace
+Location: Rear Slope
+Several shingles are torn and lifted near the valley.
+2. Plumbing
+2.1.1 Active leak under sink
+Safety Hazard
+Location: Primary Bathroom
+Water dripping from the P-trap onto the cabinet floor.
+2.1.2 Shutoff valve location
+Informational
+Main shutoff is located in the garage.
+`;
+
+    const result = extractLocalTextCandidates(text, { allowGeneric: false });
+    expect(result.strategy).toBe('numbered-deficiencies');
+    expect(result.items).toEqual([
+      expect.objectContaining({
+        text: 'Damaged roof shingles',
+        location: 'Rear Slope',
+        severity: 'major',
+      }),
+      expect.objectContaining({
+        text: 'Active leak under sink',
+        location: 'Primary Bathroom',
+        severity: 'critical',
+      }),
+    ]);
+  });
+
+  it('extracts deficient rows from condition-checklist PDF reports while ignoring Good/N/A rows', () => {
+    const text = `
+Property Info
+Bedrooms 3
+Bathrooms 1.5
+Home Inspection
+Roof
+Title Conditions Comments
+Chimney/Chimney Cap N/A
+Soffits and fascia Repair
+Shingles Cracked or Missing
+Penetrations Sealed No
+Dining Room
+Title Conditions Comments
+Baseboards Good
+Ceiling Good Needs touch up paint on corner
+Interior Paint Repair
+Bedroom 2
+Title Conditions Comments
+Baseboards Repair
+Bathroom 2
+Title Conditions Comments
+Baseboards Good This is a half bath
+Sink Good
+`;
+
+    const result = extractLocalTextCandidates(text, { allowGeneric: false });
+    expect(result.strategy).toBe('inspection-checklist');
+    expect(result.items.map((item) => [item.location, item.text])).toEqual([
+      ['Roof', 'Soffits and fascia — Repair'],
+      ['Roof', 'Shingles — Cracked or Missing'],
+      ['Roof', 'Penetrations Sealed — No'],
+      ['Dining Room', 'Ceiling — Needs touch up paint on corner'],
+      ['Dining Room', 'Interior Paint — Repair'],
+      ['Bedroom 2', 'Baseboards — Repair'],
+    ]);
+  });
+
+  it('extracts findings from non-TREC Report Summary sections even with allowGeneric false', () => {
+    const text = `
+Home Inspection Report
+Report Summary
+Kitchen
+- Under-sink drain line is leaking at the slip joint
+- Dishwasher operated as intended
+Exterior
+- Missing caulk along rear window trim
+Full Report
+This report is for the benefit of the client and does not warrant future performance.
+`;
+
+    const result = extractLocalTextCandidates(text, { allowGeneric: false });
+    expect(result.strategy).toBe('report-summary');
+    expect(result.items.map((item) => [item.location, item.text])).toEqual([
+      ['Kitchen', 'Under-sink drain line is leaking at the slip joint'],
+      ['Exterior', 'Missing caulk along rear window trim'],
+    ]);
+  });
+
   it('can disable partial generic parsing for unknown PDF layouts', () => {
     const result = extractLocalTextCandidates(
       'Kitchen\n- Repair the leaking faucet\n- Replace the broken switch',

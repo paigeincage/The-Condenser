@@ -17,7 +17,9 @@ export function Intake() {
 
   const [projectAddress, setProjectAddress] = useState('');
   const [files, setFiles] = useState<File[]>([]);
+  const [lastUploadedFiles, setLastUploadedFiles] = useState<SourceFile[]>([]);
   const [failedFiles, setFailedFiles] = useState<SourceFile[]>([]);
+  const [usedAiExtraction, setUsedAiExtraction] = useState(false);
   const [extracting, setExtracting] = useState(false);
 
   useEffect(() => {
@@ -35,6 +37,7 @@ export function Intake() {
     const allItems: ReviewItem[] = [];
     const failedList: SourceFile[] = [];
     let successfulFiles = 0;
+    let usedAutoAi = false;
 
     for (const uf of uploaded) {
       setExtractProgress(
@@ -44,6 +47,7 @@ export function Intake() {
       );
       try {
         const result = await extractFile(uf.id, mode);
+        if (result.autoFallback || mode === 'ai') usedAutoAi = true;
         allItems.push(
           ...result.items.map((item) => ({
             ...item,
@@ -59,12 +63,17 @@ export function Intake() {
       }
     }
 
+    setLastUploadedFiles(uploaded);
     setFailedFiles(failedList);
     if (successfulFiles === 0) return;
 
+    setUsedAiExtraction(usedAutoAi);
     setReviewItems(allItems);
     setShowReview(true);
-    addToast(`Extracted ${allItems.length} items`, 'success');
+    addToast(
+      `Extracted ${allItems.length} items${usedAutoAi ? ' (AI fallback)' : ''}`,
+      'success',
+    );
   };
 
   const handleExtract = async () => {
@@ -84,10 +93,12 @@ export function Intake() {
   };
 
   const handleAiFallback = async () => {
-    if (!failedFiles.length) return;
+    const targets = failedFiles.length > 0 ? failedFiles : lastUploadedFiles;
+    if (!targets.length) return;
     setExtracting(true);
+    setShowReview(false);
     try {
-      await runExtraction(failedFiles, 'ai');
+      await runExtraction(targets, 'ai');
     } finally {
       setExtracting(false);
       setExtractProgress('');
@@ -201,6 +212,16 @@ export function Intake() {
               <p className="mt-1 text-xs leading-5 text-[var(--text-2)]">
                 Tap any item to edit it, adjust its trade, or deselect it.
               </p>
+              {!usedAiExtraction && lastUploadedFiles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleAiFallback}
+                  className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)] hover:underline"
+                >
+                  <Sparkles size={13} />
+                  Re-extract with AI
+                </button>
+              )}
             </div>
             <span className="shrink-0 rounded-md bg-[var(--accent-tint)] px-2 py-1 font-mono text-[10px] font-bold text-[var(--accent)]">
               {reviewItems.length} FOUND

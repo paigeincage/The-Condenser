@@ -28,7 +28,9 @@ export function NewProject() {
   const [projectId, setProjectId] = useState('');
 
   const [files, setFiles] = useState<File[]>([]);
+  const [lastUploadedFiles, setLastUploadedFiles] = useState<SourceFile[]>([]);
   const [failedUploadedFiles, setFailedUploadedFiles] = useState<SourceFile[]>([]);
+  const [usedAiExtraction, setUsedAiExtraction] = useState(false);
   const [extracting, setExtracting] = useState(false);
   const [extractProgress, setExtractProgress] = useState('');
   const [reviewItems, setReviewItems] = useState<ReviewItem[]>([]);
@@ -55,6 +57,7 @@ export function NewProject() {
     const allItems: ReviewItem[] = [];
     const failedList: SourceFile[] = [];
     let successfulFiles = 0;
+    let usedAutoAi = false;
 
     for (const uf of uploaded) {
       setExtractProgress(
@@ -64,6 +67,7 @@ export function NewProject() {
       );
       try {
         const result = await extractFile(uf.id, mode);
+        if (result.autoFallback || mode === 'ai') usedAutoAi = true;
         const items: ReviewItem[] = result.items.map((item) => ({
           ...item,
           selected: !item.repaired,
@@ -78,13 +82,15 @@ export function NewProject() {
       }
     }
 
+    setLastUploadedFiles(uploaded);
     setFailedUploadedFiles(failedList);
     if (successfulFiles === 0) return;
 
+    setUsedAiExtraction(usedAutoAi);
     setReviewItems(allItems);
     setStep('review');
     addToast(
-      `Extracted ${allItems.length} items from ${successfulFiles} file(s)`,
+      `Extracted ${allItems.length} items from ${successfulFiles} file(s)${usedAutoAi ? ' (AI fallback)' : ''}`,
       'success',
     );
   };
@@ -105,10 +111,12 @@ export function NewProject() {
   };
 
   const handleAiFallback = async () => {
-    if (!failedUploadedFiles.length) return;
+    const targets = failedUploadedFiles.length > 0 ? failedUploadedFiles : lastUploadedFiles;
+    if (!targets.length) return;
     setExtracting(true);
+    setStep('upload');
     try {
-      await runExtraction(failedUploadedFiles, 'ai');
+      await runExtraction(targets, 'ai');
     } finally {
       setExtracting(false);
       setExtractProgress('');
@@ -324,6 +332,16 @@ export function NewProject() {
                 <RefreshCw size={14} strokeWidth={2.5} />
                 Upload more
               </button>
+              {!usedAiExtraction && lastUploadedFiles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleAiFallback}
+                  className="app-btn-ghost flex-1 text-sm"
+                >
+                  <Sparkles size={14} strokeWidth={2.5} />
+                  Re-extract with AI
+                </button>
+              )}
               <button
                 onClick={() => nav(`/project/${projectId}`)}
                 className="app-btn-ghost flex-1 text-sm"
